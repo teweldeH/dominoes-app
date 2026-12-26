@@ -165,6 +165,7 @@ triage() {
 
 explore_case "agent-ready recommends, never labels ready-for-agent" 0 "$(triage agent-ready)" "label=ready-for-human" "label=ready-for-agent"
 explore_case "agent-ready says how to build" 0 "$(triage agent-ready)" 'add `ready-for-agent` to build it'
+explore_case "agent-ready says the implementer won't see the plan" 0 "$(triage agent-ready)" "copy any of the plan you want followed into the issue, or into a comment of your own" "The implementer reads this comment"
 explore_case "needs-info asks for info" 0 "$(triage needs-info)" "label=needs-info"
 explore_case "needs-human goes to a human" 0 "$(triage needs-human)" "label=ready-for-human"
 explore_case "not-a-problem suggests wontfix" 0 "$(triage not-a-problem)" 'close it as `wontfix`'
