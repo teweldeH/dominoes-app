@@ -10,7 +10,7 @@
 		"typecheck": "tsc --noEmit",
 		"lint": "biome check .",
 		"format": "biome check --write .",
-		"test": "vitest run",
+		"test": "vitest run && bash .github/scripts/test.sh",
 		"check": "bun run typecheck && bun run lint && bun run test && bun run build"
 	},
 	"devDependencies": {
