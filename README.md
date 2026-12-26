@@ -32,5 +32,5 @@ added goes back to a human. An agent's change that touches `.github/`, `.claude/
 | `needs-triage`      | Not yet looked at                                     |
 | `needs-info`        | Waiting on the reporter                               |
 | `wontfix`           | Will not be done                                      |
-| `review-passed`     | Automated review passed for the latest commit         |
-| `review-failed`     | Automated review found blocking problems              |
+| `review-passed`     | Automated review found no blocking problems (advice)  |
+| `review-failed`     | Automated review found blocking problems (advice)     |

@@ -1,6 +1,9 @@
-# Rework task: when the automated review fails an agent PR, fix only the
-# blocking findings it named and push. The push starts a new review, so the
-# loop is review → rework → review, capped at MAX_REWORK tries before a human.
+# Rework task: when the automated review reports blocking findings on an agent
+# PR, fix only those findings and push. The review is advice, not a gate (see
+# review.yml), so this runs on a review that succeeded; the gate reads the
+# findings it left. A review that failed errored, and is a human's to re-run.
+# The push starts a new review, so the loop is review → rework → review,
+# capped at MAX_REWORK tries before a human.
 #
 # workflow_run always runs this file from main, never from the PR branch. But
 # the PR branch is agent-written code, so it runs only in jobs without the
@@ -21,10 +24,11 @@ on:
 permissions: {}
 
 # One rework per branch at a time. Runs that won't rework get a group of their
-# own, so a passing review can't displace a pending rework.
+# own, so a failed (errored) review can't displace a pending rework. A review
+# of a newer commit may: the older rework would be stale anyway.
 concurrency:
   group: >-
-    rework-${{ (github.event.workflow_run.conclusion == 'failure' &&
+    rework-${{ (github.event.workflow_run.conclusion == 'success' &&
     github.event.workflow_run.event == 'pull_request' &&
     github.event.workflow_run.head_repository.full_name == github.repository &&
     startsWith(github.event.workflow_run.head_branch, 'agent/issue-')) &&
@@ -40,12 +44,12 @@ env:
 
 jobs:
   gate:
-    # Only failed reviews, only on the implementer's branches, and only from
+    # Only completed reviews, only on the implementer's branches, and only from
     # this repository. A fork PR runs its own copy of review.yml, so it can name
-    # its branch agent/issue-N, upload any findings artifact and fail on
-    # purpose; this job would then run the fork's code with this repo's secrets.
+    # its branch agent/issue-N and upload any findings artifact; this job would
+    # then run the fork's code with this repo's secrets.
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'agent/issue-')
@@ -87,13 +91,13 @@ jobs:
 
           head=$(gh pr view "$pr" -R "$REPO" --json headRefOid --jq .headRefOid)
           if [ "$head" != "$REVIEWED_SHA" ]; then
-            echo "PR has moved on since the failed review; the newer commit gets its own review."
+            echo "PR has moved on since the review; the newer commit gets its own review."
             exit 0
           fi
 
           findings="$RUNNER_TEMP/review/findings.json"
           if [ ! -s "$findings" ] || [ "$(jq '[.findings[] | select(.severity == "blocking")] | length' "$findings")" -eq 0 ]; then
-            echo "The review failed without blocking findings (it errored); leaving it to a human to re-run."
+            echo "The review reported no blocking findings; nothing to rework."
             exit 0
           fi
 
@@ -103,7 +107,7 @@ jobs:
             ''|*[!0-9]*) echo "::error::Could not count rework commits ('$done_count'); not reworking."; exit 1 ;;
           esac
           if [ "$done_count" -ge "$MAX_REWORK" ]; then
-            gh pr comment "$pr" -R "$REPO" --body "Automated review still fails after $done_count rework tries. Over to a human: push a fix, or close the PR."
+            gh pr comment "$pr" -R "$REPO" --body "Automated review still reports blocking findings after $done_count rework tries. Over to a human: push a fix, or close the PR."
             gh pr edit "$pr" -R "$REPO" --add-label ready-for-human
             exit 0
           fi
@@ -189,7 +193,7 @@ jobs:
           allowed_bots: dominoes-factory[bot]
           prompt: |
             You are reworking pull request #${{ needs.gate.outputs.pr }} in ${{ github.repository }}.
-            The automated review failed it. Its blocking findings are in .rework/blocking.json.
+            The automated review reported blocking findings on it, in .rework/blocking.json.
             The PR's diff is in .rework/pr.diff, and the issue it closes, with its collaborators' comments, in .rework/issue.md.
             Follow CLAUDE.md. Fix only what the blocking findings name: no other changes, no refactors.
             If a finding is wrong, change nothing for it and say why in your final message.
