@@ -95,10 +95,14 @@ jobs:
 
           # One review comment per PR, updated on each review.
           gh pr comment "$PR" -R "$REPO" --edit-last --create-if-none --body-file "$RUNNER_TEMP/review.md"
+          # Labels are a convenience for humans and later tasks; the check is
+          # the verdict, so a label error must not change it.
           if [ "$verdict" = pass ]; then
-            gh pr edit "$PR" -R "$REPO" --add-label review-passed --remove-label review-failed
+            gh pr edit "$PR" -R "$REPO" --add-label review-passed --remove-label review-failed \
+              || echo "::warning::Could not update labels."
           else
-            gh pr edit "$PR" -R "$REPO" --add-label review-failed --remove-label review-passed
+            gh pr edit "$PR" -R "$REPO" --add-label review-failed --remove-label review-passed \
+              || echo "::warning::Could not update labels."
             echo "::error::Automated review failed with $blocking blocking finding(s)."
             exit 1
           fi
