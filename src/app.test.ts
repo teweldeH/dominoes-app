@@ -1,10 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { renderApp } from "./app";
+import { generateTiles, renderApp } from "./app";
+
+describe("generateTiles", () => {
+	it("makes 28 unique tiles in order", () => {
+		const tiles = generateTiles();
+		expect(tiles).toHaveLength(28);
+		expect(new Set(tiles.map(([a, b]) => `${a}-${b}`)).size).toBe(28);
+		expect(tiles[0]).toEqual([0, 0]);
+		expect(tiles[1]).toEqual([0, 1]);
+		expect(tiles[6]).toEqual([0, 6]);
+		expect(tiles[7]).toEqual([1, 1]);
+		expect(tiles[27]).toEqual([6, 6]);
+		for (const [a, b] of tiles) expect(a).toBeLessThanOrEqual(b);
+	});
+});
 
 describe("renderApp", () => {
 	it("shows the app heading", () => {
 		const root = document.createElement("div");
 		renderApp(root);
 		expect(root.querySelector("h1")?.textContent).toBe("Dominoes");
+	});
+
+	it("renders a grid of all 28 labelled tiles after the intro", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const tiles = root.querySelectorAll(".tile-grid .tile");
+		expect(tiles).toHaveLength(28);
+		expect(tiles[0]?.getAttribute("aria-label")).toBe("Domino 0-0");
+		expect(tiles[27]?.getAttribute("aria-label")).toBe("Domino 6-6");
+		const t25 = root.querySelector('[aria-label="Domino 2-5"]');
+		expect(t25?.textContent).toBe("2|5");
+		expect(root.querySelector("p")?.nextElementSibling?.className).toBe(
+			"tile-grid",
+		);
 	});
 });

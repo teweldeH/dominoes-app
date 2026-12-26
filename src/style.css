@@ -8,3 +8,21 @@ body {
 	max-width: 40rem;
 	padding: 2rem 1rem;
 }
+
+.tile-grid {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.tile {
+	display: flex;
+	gap: 0.4rem;
+	border: 2px solid currentColor;
+	border-radius: 0.4rem;
+	padding: 0.4rem 0.7rem;
+	font-variant-numeric: tabular-nums;
+}
