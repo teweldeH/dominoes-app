@@ -81,6 +81,8 @@ jobs:
             echo "::error::The review produced no structured output. Re-run the job."
             exit 1
           fi
+          # Kept as an artifact for the rework task.
+          jq . <<<"$OUTPUT" > "$RUNNER_TEMP/findings.json"
           blocking=$(jq '[.findings[] | select(.severity == "blocking")] | length' <<<"$OUTPUT")
           if [ "$blocking" -gt 0 ]; then verdict=fail; else verdict=pass; fi
 
@@ -96,8 +98,14 @@ jobs:
               "- **\(.severity)** `\(.file)\(if .line then ":\(.line)" else "" end)`: \(.issue)"' <<<"$OUTPUT"
           } > "$RUNNER_TEMP/review.md"
 
-          # One review comment per PR, updated on each review.
-          gh pr comment "$PR" -R "$REPO" --edit-last --create-if-none --body-file "$RUNNER_TEMP/review.md"
+          # One review comment per PR, found by its marker and updated in place.
+          cid=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- automated-review")) | .id' | tail -n 1)
+          if [ -n "$cid" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$cid" -F "body=@$RUNNER_TEMP/review.md" >/dev/null
+          else
+            gh pr comment "$PR" -R "$REPO" --body-file "$RUNNER_TEMP/review.md"
+          fi
           # Labels are a convenience for humans and later tasks; the check is
           # the verdict, so a label error must not change it.
           if [ "$verdict" = pass ]; then
@@ -109,3 +117,12 @@ jobs:
             echo "::error::Automated review failed with $blocking blocking finding(s)."
             exit 1
           fi
+
+      - name: Keep findings for the rework task
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: review-findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: ignore
+          retention-days: 7

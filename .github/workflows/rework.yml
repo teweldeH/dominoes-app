@@ -1,0 +1,159 @@
+# Rework task: when the automated review fails an agent PR, fix only the
+# blocking findings it named and push. The push starts a new review, so the
+# loop is review → rework → review, capped at MAX_REWORK tries before a human.
+#
+# workflow_run always runs this file from main, never from the PR branch.
+name: Rework
+
+on:
+  workflow_run:
+    workflows: ["Automated review"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  rework:
+    # Only failed reviews, only on the implementer's branches.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'agent/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: rework-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      REVIEWED_SHA: ${{ github.event.workflow_run.head_sha }}
+      REVIEW_RUN_ID: ${{ github.event.workflow_run.id }}
+      MAX_REWORK: "2"
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Download review findings
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: review-findings
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/review
+
+      # Dedupe and cap, all read from the git host: the run has no memory.
+      - name: Decide whether to rework
+        id: gate
+        run: |
+          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$pr" ]; then echo "No open PR for $BRANCH."; exit 0; fi
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+          head=$(gh pr view "$pr" -R "$REPO" --json headRefOid --jq .headRefOid)
+          if [ "$head" != "$REVIEWED_SHA" ]; then
+            echo "PR has moved on since the failed review; the newer commit gets its own review."
+            exit 0
+          fi
+
+          findings="$RUNNER_TEMP/review/findings.json"
+          if [ ! -s "$findings" ] || [ "$(jq '[.findings[] | select(.severity == "blocking")] | length' "$findings")" -eq 0 ]; then
+            echo "The review failed without blocking findings (it errored); leaving it to a human to re-run."
+            exit 0
+          fi
+
+          done_count=$(gh api "repos/$REPO/pulls/$pr/commits" --paginate \
+            --jq '[.[] | select(.commit.message | startswith("rework:"))] | length' | awk '{s+=$1} END {print s+0}')
+          if [ "$done_count" -ge "$MAX_REWORK" ]; then
+            gh pr comment "$pr" -R "$REPO" --body "Automated review still fails after $done_count rework tries. Over to a human: push a fix, or close the PR."
+            gh pr edit "$pr" -R "$REPO" --add-label ready-for-human
+            exit 0
+          fi
+          echo "attempt=$((done_count + 1))" >> "$GITHUB_OUTPUT"
+          echo "proceed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Mint factory App token
+        id: app-token
+        if: steps.gate.outputs.proceed == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.proceed == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.gate.outputs.proceed == 'true'
+
+      - name: Prepare
+        if: steps.gate.outputs.proceed == 'true'
+        run: |
+          bun install --frozen-lockfile
+          # Findings go in the workspace for the agent to read, and are removed before commit.
+          mkdir -p .rework
+          jq '[.findings[] | select(.severity == "blocking")]' "$RUNNER_TEMP/review/findings.json" > .rework/blocking.json
+
+      - name: Fix the blocking findings
+        if: steps.gate.outputs.proceed == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # The upstream review run can be started by the factory App's pushes.
+          allowed_bots: dominoes-factory[bot]
+          prompt: |
+            You are reworking pull request #${{ steps.gate.outputs.pr }} in ${{ github.repository }}.
+            The automated review failed it. Its blocking findings are in .rework/blocking.json.
+            Read them, the PR (`gh pr view ${{ steps.gate.outputs.pr }}`) and the issue it closes (`gh issue view <number>`).
+            Follow CLAUDE.md. Fix only what the blocking findings name: no other changes, no refactors.
+            If a finding is wrong, change nothing for it and say why in your final message.
+            Work until `bun run check` passes.
+            Do not commit, push, or open pull requests: the workflow does that after you finish.
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(bun:*),Bash(bunx:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(git status:*),Bash(git diff:*)"
+            --disallowedTools "Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr comment:*),Bash(gh pr edit:*)"
+
+      - name: Run automated checks
+        if: steps.gate.outputs.proceed == 'true'
+        run: |
+          rm -rf .rework
+          bun run check
+
+      - name: Push the rework
+        if: steps.gate.outputs.proceed == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          ATTEMPT: ${{ steps.gate.outputs.attempt }}
+          PR: ${{ steps.gate.outputs.pr }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::error::The agent changed nothing, so the same review would fail again."
+            exit 1
+          fi
+          # The cap counts commits with this prefix.
+          git commit -m "rework: address automated review (attempt $ATTEMPT of $MAX_REWORK)"
+          # Not forced: if the branch moved, the push fails and a human looks.
+          git push "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          gh pr comment "$PR" -R "$REPO" --body "Rework attempt $ATTEMPT of $MAX_REWORK pushed ($RUN_URL). The automated review runs again on it."
+
+      - name: Hand back to a human
+        if: (failure() || cancelled()) && steps.gate.outputs.proceed == 'true'
+        env:
+          PR: ${{ steps.gate.outputs.pr }}
+        run: |
+          gh pr edit "$PR" -R "$REPO" --add-label ready-for-human
+          gh pr comment "$PR" -R "$REPO" --body "The rework run did not push a fix. See $RUN_URL."
