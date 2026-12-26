@@ -32,6 +32,18 @@ describe("renderApp", () => {
 		);
 	});
 
+	it("ends with a footer linking to the source repository", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const footer = root.querySelector("footer");
+		expect(root.lastElementChild).toBe(footer);
+		const link = footer?.querySelector("a");
+		expect(link?.textContent).toBe("Source on GitHub");
+		expect(link?.getAttribute("href")).toBe(
+			"https://github.com/teweldeH/dominoes-app",
+		);
+	});
+
 	it("renders a grid of all 28 labelled tiles after the intro", () => {
 		const root = document.createElement("div");
 		renderApp(root);
