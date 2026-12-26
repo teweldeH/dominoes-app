@@ -111,14 +111,7 @@ jobs:
         shell: bash
         env:
           OUTPUT: ${{ steps.review.outputs.structured_output }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # The renderer comes from the base commit; a PR that adds it (or one
-          # based on a commit from before it) can't use its own copy.
-          if [ ! -x .trusted/.github/scripts/render-review.sh ]; then
-            echo "::error::render-review.sh is missing from the base commit (${BASE_SHA:0:7}), so the findings can't be posted. Re-running won't help: merge or rebase onto a base that has it."
-            exit 1
-          fi
           code=0
           ".trusted/.github/scripts/render-review.sh" "$HEAD_SHA" "$RUN_URL" <<<"$OUTPUT" > "$RUNNER_TEMP/review.md" 2> "$RUNNER_TEMP/count" || code=$?
           if [ "$code" -ne 0 ]; then
