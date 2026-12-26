@@ -25,3 +25,5 @@ and opens a draft PR, and a human reviews and merges. See labels below.
 | `needs-triage`      | Not yet looked at                                     |
 | `needs-info`        | Waiting on the reporter                               |
 | `wontfix`           | Will not be done                                      |
+| `review-passed`     | Automated review passed for the latest commit         |
+| `review-failed`     | Automated review found blocking problems              |
