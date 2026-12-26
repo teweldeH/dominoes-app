@@ -13,8 +13,10 @@ export function generateTiles(max = 6): Tile[] {
 function renderTile([a, b]: Tile): HTMLElement {
 	const tile = document.createElement("li");
 	tile.className = "tile";
-	tile.setAttribute("role", "img");
-	tile.setAttribute("aria-label", `Domino ${a}-${b}`);
+	const face = document.createElement("span");
+	face.className = "tile-face";
+	face.setAttribute("role", "img");
+	face.setAttribute("aria-label", `Domino ${a}-${b}`);
 	const left = document.createElement("span");
 	left.textContent = String(a);
 	const divider = document.createElement("span");
@@ -22,7 +24,8 @@ function renderTile([a, b]: Tile): HTMLElement {
 	divider.textContent = "|";
 	const right = document.createElement("span");
 	right.textContent = String(b);
-	tile.append(left, divider, right);
+	face.append(left, divider, right);
+	tile.append(face);
 	return tile;
 }
 
