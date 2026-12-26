@@ -12,7 +12,7 @@ export function generateTiles(max = 6): Tile[] {
 
 function renderTile([a, b]: Tile): HTMLElement {
 	const tile = document.createElement("li");
-	tile.className = "tile";
+	tile.className = a === b ? "tile double" : "tile";
 	const face = document.createElement("span");
 	face.className = "tile-face";
 	face.setAttribute("role", "img");

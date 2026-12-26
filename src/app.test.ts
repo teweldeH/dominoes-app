@@ -64,4 +64,21 @@ describe("renderApp", () => {
 			"tile-grid",
 		);
 	});
+
+	it("marks exactly the seven doubles with the double class", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const doubles = [...root.querySelectorAll(".tile.double")];
+		expect(doubles).toHaveLength(7);
+		const labels = doubles.map((el) =>
+			el.querySelector("[aria-label]")?.getAttribute("aria-label"),
+		);
+		expect(labels).toEqual(
+			[0, 1, 2, 3, 4, 5, 6].map((n) => `Domino ${n}-${n}`),
+		);
+		for (const li of root.querySelectorAll(".tile:not(.double)")) {
+			const [a, b] = (li.textContent ?? "").split("|");
+			expect(a).not.toBe(b);
+		}
+	});
 });
