@@ -27,10 +27,17 @@ describe("renderApp", () => {
 		renderApp(root);
 		const tiles = root.querySelectorAll(".tile-grid .tile");
 		expect(tiles).toHaveLength(28);
-		expect(tiles[0]?.getAttribute("aria-label")).toBe("Domino 0-0");
-		expect(tiles[27]?.getAttribute("aria-label")).toBe("Domino 6-6");
+		const label = (i: number) =>
+			tiles[i]?.querySelector("[aria-label]")?.getAttribute("aria-label");
+		expect(label(0)).toBe("Domino 0-0");
+		expect(label(27)).toBe("Domino 6-6");
 		const t25 = root.querySelector('[aria-label="Domino 2-5"]');
 		expect(t25?.textContent).toBe("2|5");
+		expect(root.querySelectorAll("ul > li")).toHaveLength(28);
+		for (const li of root.querySelectorAll("ul > li"))
+			expect(li.hasAttribute("role")).toBe(false);
+		expect(t25?.getAttribute("role")).toBe("img");
+		expect(t25?.parentElement?.tagName).toBe("LI");
 		expect(root.querySelector("p")?.nextElementSibling?.className).toBe(
 			"tile-grid",
 		);

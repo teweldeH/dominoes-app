@@ -20,9 +20,13 @@ body {
 
 .tile {
 	display: flex;
-	gap: 0.4rem;
 	border: 2px solid currentColor;
 	border-radius: 0.4rem;
 	padding: 0.4rem 0.7rem;
 	font-variant-numeric: tabular-nums;
+}
+
+.tile-face {
+	display: flex;
+	gap: 0.4rem;
 }
