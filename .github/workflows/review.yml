@@ -56,15 +56,18 @@ jobs:
             1. Read the PR and its diff: `gh pr view ${{ github.event.pull_request.number }} --json title,body,closingIssuesReferences` and `gh pr diff ${{ github.event.pull_request.number }}`.
             2. Read the issue it closes, if any, with `gh issue view <number> --comments`.
             3. Read CLAUDE.md for this codebase's standards, and the surrounding code as needed.
+               To check claims about the repository beyond the diff (labels, settings), use `gh label list` and `gh repo view`.
 
             Report a finding as "blocking" only for: an acceptance criterion of the issue that is not met,
             a bug, a missing or meaningless test for changed behaviour, or a clear violation of CLAUDE.md.
             Everything else (style, naming, alternatives you would prefer) is a "nit".
+            A finding is "blocking" only if you have confirmed it, from the code or a lookup.
+            If you suspect a problem but cannot confirm it, report it as a "nit" that says what to check.
             CI already ran the type checks, lint, tests and build: do not run them, and do not report what they check.
             Do not change any files.
           claude_args: >-
             --max-turns 30
-            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*)"
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(gh label list:*),Bash(gh repo view:*),Bash(git diff:*),Bash(git log:*)"
             --disallowedTools "Edit,Write,Bash(git add:*),Bash(git commit:*),Bash(git push:*)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","file","issue"],"properties":{"severity":{"enum":["blocking","nit"]},"file":{"type":"string"},"line":{"type":"integer"},"issue":{"type":"string"}}}}}}'
 
