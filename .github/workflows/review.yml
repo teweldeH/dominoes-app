@@ -1,0 +1,104 @@
+# Automated review task: reads each PR's diff cold against CLAUDE.md and the
+# issue it closes. The job's result is the `automated-review` status check,
+# required on main, so a failed review blocks the merge.
+#
+# Runs on every push, because required checks are per commit: a fix pushed onto
+# a failed PR must get its own review. A human can re-review without pushing
+# with "Re-run jobs" on the run page.
+#
+# Only these event types, and no job-level `if`: a skipped job counts as a
+# passing required check, so a filtered-out event (say, a label) would turn a
+# failed review green.
+name: Automated review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  # One review per PR at a time; a newer push supersedes the older review.
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automated-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Review the PR
+        id: review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # Agent PRs are authored by the factory App's bot account.
+          allowed_bots: dominoes-factory[bot]
+          prompt: |
+            You are the automated reviewer for pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            You did not write this code. Read it cold.
+
+            1. Read the PR and its diff: `gh pr view ${{ github.event.pull_request.number }} --json title,body,closingIssuesReferences` and `gh pr diff ${{ github.event.pull_request.number }}`.
+            2. Read the issue it closes, if any, with `gh issue view <number> --comments`.
+            3. Read CLAUDE.md for this codebase's standards, and the surrounding code as needed.
+
+            Report a finding as "blocking" only for: an acceptance criterion of the issue that is not met,
+            a bug, a missing or meaningless test for changed behaviour, or a clear violation of CLAUDE.md.
+            Everything else (style, naming, alternatives you would prefer) is a "nit".
+            CI already ran the type checks, lint, tests and build: do not run them, and do not report what they check.
+            Do not change any files.
+          claude_args: >-
+            --max-turns 30
+            --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*),Bash(git diff:*),Bash(git log:*)"
+            --disallowedTools "Edit,Write,Bash(git add:*),Bash(git commit:*),Bash(git push:*)"
+            --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","file","issue"],"properties":{"severity":{"enum":["blocking","nit"]},"file":{"type":"string"},"line":{"type":"integer"},"issue":{"type":"string"}}}}}}'
+
+      # The verdict is computed here, not by the agent: fail if and only if
+      # there is a blocking finding, or the review produced no output.
+      - name: Post verdict
+        env:
+          OUTPUT: ${{ steps.review.outputs.structured_output }}
+        run: |
+          if [ -z "$OUTPUT" ] || ! jq -e '.findings' >/dev/null <<<"$OUTPUT"; then
+            echo "::error::The review produced no structured output. Re-run the job."
+            exit 1
+          fi
+          blocking=$(jq '[.findings[] | select(.severity == "blocking")] | length' <<<"$OUTPUT")
+          if [ "$blocking" -gt 0 ]; then verdict=fail; else verdict=pass; fi
+
+          {
+            echo "<!-- automated-review sha=$HEAD_SHA -->"
+            if [ "$verdict" = pass ]; then echo "## ✅ Automated review: pass"; else echo "## ❌ Automated review: fail ($blocking blocking)"; fi
+            echo
+            echo "Reviewed commit \`${HEAD_SHA:0:7}\`. [Run]($RUN_URL)"
+            echo
+            jq -r '.summary' <<<"$OUTPUT"
+            echo
+            jq -r '.findings | sort_by(.severity) | .[] |
+              "- **\(.severity)** `\(.file)\(if .line then ":\(.line)" else "" end)`: \(.issue)"' <<<"$OUTPUT"
+          } > "$RUNNER_TEMP/review.md"
+
+          # One review comment per PR, updated on each review.
+          gh pr comment "$PR" -R "$REPO" --edit-last --create-if-none --body-file "$RUNNER_TEMP/review.md"
+          if [ "$verdict" = pass ]; then
+            gh pr edit "$PR" -R "$REPO" --add-label review-passed --remove-label review-failed
+          else
+            gh pr edit "$PR" -R "$REPO" --add-label review-failed --remove-label review-passed
+            echo "::error::Automated review failed with $blocking blocking finding(s)."
+            exit 1
+          fi
