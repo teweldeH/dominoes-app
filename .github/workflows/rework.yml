@@ -18,10 +18,14 @@ permissions:
 
 jobs:
   rework:
-    # Only failed reviews, only on the implementer's branches.
+    # Only failed reviews, only on the implementer's branches, and only from
+    # this repository. A fork PR runs its own copy of review.yml, so it can name
+    # its branch agent/issue-N, upload any findings artifact and fail on
+    # purpose; this job would then run the fork's code with this repo's secrets.
     if: >-
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'agent/issue-')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -53,7 +57,9 @@ jobs:
         # stop the step, not read as zero. The brake fails closed.
         shell: bash
         run: |
-          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number')
+          # --head matches the branch name only, fork PRs included: keep same-repo PRs.
+          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository == false)][0].number // empty')
           if [ -z "$pr" ]; then echo "No open PR for $BRANCH."; exit 0; fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
 
