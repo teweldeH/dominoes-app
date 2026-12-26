@@ -55,7 +55,8 @@ jobs:
         id: claim
         run: |
           if gh issue view "$ISSUE" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx ready-for-agent; then
-            gh issue edit "$ISSUE" -R "$REPO" --remove-label ready-for-agent --add-label agent-in-progress
+            # Explore leaves its triage on ready-for-human or needs-info; claiming clears them.
+            gh issue edit "$ISSUE" -R "$REPO" --remove-label ready-for-agent --remove-label ready-for-human --remove-label needs-info --add-label agent-in-progress
             echo "claimed=true" >> "$GITHUB_OUTPUT"
           else
             echo "Issue #$ISSUE no longer has ready-for-agent; nothing to do."

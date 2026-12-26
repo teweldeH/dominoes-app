@@ -5,12 +5,15 @@
 # both are prompt-injection routes into an agent.
 #
 # - Title and body: kept if the issue's author has write access, or if neither
-#   changed since `ready-for-agent` was last added. Otherwise exit 3.
+#   changed since the vetting label (VET_LABEL, default `ready-for-agent`) was
+#   last added. Otherwise exit 3.
 # - Comments: only those from people with write access.
 #
 # Usage: render-issue-context.sh < issue.json > issue.md, where issue.json is
 # the GraphQL response from fetch-issue-context.sh.
 set -euo pipefail
+
+vet_label=${VET_LABEL:-ready-for-agent}
 
 issue=$(jq -e '.data.repository.issue' -) || {
 	echo "No issue in the input." >&2
@@ -19,12 +22,12 @@ issue=$(jq -e '.data.repository.issue' -) || {
 
 trusted='["OWNER", "MEMBER", "COLLABORATOR"]'
 
-verdict=$(jq -r --argjson t "$trusted" '
-	([.timelineItems.nodes[] | select(.__typename == "LabeledEvent" and .label.name == "ready-for-agent") | .createdAt] | max) as $vetted
+verdict=$(jq -r --argjson t "$trusted" --arg vet "$vet_label" '
+	([.timelineItems.nodes[] | select(.__typename == "LabeledEvent" and .label.name == $vet) | .createdAt] | max) as $vetted
 	| ([.lastEditedAt // empty] + [.timelineItems.nodes[] | select(.__typename == "RenamedTitleEvent") | .createdAt] | max) as $changed
 	| if (.authorAssociation | IN($t[])) then "ok"
-	  elif $vetted == null then "never vetted: `ready-for-agent` was never added"
-	  elif $changed != null and $changed > $vetted then "the title or body changed after `ready-for-agent` was added"
+	  elif $vetted == null then "never vetted: `\($vet)` was never added"
+	  elif $changed != null and $changed > $vetted then "the title or body changed after `\($vet)` was added"
 	  else "ok" end' <<<"$issue")
 
 if [ "$verdict" != ok ]; then

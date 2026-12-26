@@ -14,8 +14,10 @@ bun run format   # apply Biome fixes
 
 ## How work gets done
 
-File an issue. A collaborator adds the `ready-for-agent` label, an agent builds it
-and opens a draft PR. An automated review (a required check) reads every push cold;
+File an issue. An explore run triages it against the code and comments its
+findings with a recommendation (add `needs-triage` to triage it again). A
+collaborator adds the `ready-for-agent` label, an agent builds it and opens a
+draft PR. An automated review (a required check) reads every push cold;
 when it fails an agent PR, a rework run fixes what it blocked on, at most twice.
 A human reviews and merges. See labels below.
 
