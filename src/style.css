@@ -30,3 +30,7 @@ body {
 	display: flex;
 	gap: 0.4rem;
 }
+
+.tile.double {
+	border: 3px double currentColor;
+}
