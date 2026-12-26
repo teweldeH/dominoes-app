@@ -22,6 +22,16 @@ describe("renderApp", () => {
 		expect(root.querySelector("h1")?.textContent).toBe("Dominoes");
 	});
 
+	it("shows a tile count matching the rendered tiles", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const rendered = root.querySelectorAll(".tile").length;
+		expect(rendered).toBe(28);
+		expect(root.querySelector(".tile-count")?.textContent).toBe(
+			`${rendered} tiles`,
+		);
+	});
+
 	it("renders a grid of all 28 labelled tiles after the intro", () => {
 		const root = document.createElement("div");
 		renderApp(root);
