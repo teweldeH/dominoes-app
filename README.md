@@ -1,0 +1,27 @@
+# dominoes-app
+
+A simple web app built by a GitHub-based software factory, deployed to
+https://teweldeh.github.io/dominoes-app/.
+
+## Develop
+
+```sh
+bun install
+bun run dev      # local dev server
+bun run check    # typecheck, lint, test, build: the gate every PR must pass
+bun run format   # apply Biome fixes
+```
+
+## How work gets done
+
+File an issue. A collaborator adds the `ready-for-agent` label, an agent builds it
+and opens a draft PR, and a human reviews and merges. See labels below.
+
+| Label               | Meaning                                               |
+| ------------------- | ----------------------------------------------------- |
+| `ready-for-agent`   | Ready to build; adding it starts an implementer run   |
+| `agent-in-progress` | An implementer run is working on it                   |
+| `ready-for-human`   | Needs a human: a run gave up, or a decision is needed |
+| `needs-triage`      | Not yet looked at                                     |
+| `needs-info`        | Waiting on the reporter                               |
+| `wontfix`           | Will not be done                                      |
