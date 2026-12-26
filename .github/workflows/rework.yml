@@ -49,6 +49,9 @@ jobs:
       # Dedupe and cap, all read from the git host: the run has no memory.
       - name: Decide whether to rework
         id: gate
+        # `shell: bash` adds -o pipefail: a failed API call in a pipeline must
+        # stop the step, not read as zero. The brake fails closed.
+        shell: bash
         run: |
           pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number')
           if [ -z "$pr" ]; then echo "No open PR for $BRANCH."; exit 0; fi
@@ -68,6 +71,9 @@ jobs:
 
           done_count=$(gh api "repos/$REPO/pulls/$pr/commits" --paginate \
             --jq '[.[] | select(.commit.message | startswith("rework:"))] | length' | awk '{s+=$1} END {print s+0}')
+          case "$done_count" in
+            ''|*[!0-9]*) echo "::error::Could not count rework commits ('$done_count'); not reworking."; exit 1 ;;
+          esac
           if [ "$done_count" -ge "$MAX_REWORK" ]; then
             gh pr comment "$pr" -R "$REPO" --body "Automated review still fails after $done_count rework tries. Over to a human: push a fix, or close the PR."
             gh pr edit "$pr" -R "$REPO" --add-label ready-for-human
@@ -150,8 +156,9 @@ jobs:
           git push "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
           gh pr comment "$PR" -R "$REPO" --body "Rework attempt $ATTEMPT of $MAX_REWORK pushed ($RUN_URL). The automated review runs again on it."
 
+      # Any failure once the PR is known, including the gate itself, hands back.
       - name: Hand back to a human
-        if: (failure() || cancelled()) && steps.gate.outputs.proceed == 'true'
+        if: (failure() || cancelled()) && steps.gate.outputs.pr != ''
         env:
           PR: ${{ steps.gate.outputs.pr }}
         run: |
