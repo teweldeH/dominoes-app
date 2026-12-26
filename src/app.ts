@@ -38,6 +38,10 @@ export function renderApp(root: HTMLElement): void {
 		"Built by a software factory. File an issue to add a feature.";
 	const grid = document.createElement("ul");
 	grid.className = "tile-grid";
-	grid.append(...generateTiles().map(renderTile));
-	root.append(heading, intro, grid);
+	const tiles = generateTiles();
+	grid.append(...tiles.map(renderTile));
+	const count = document.createElement("p");
+	count.className = "tile-count";
+	count.textContent = `${tiles.length} tiles`;
+	root.append(heading, intro, grid, count);
 }
