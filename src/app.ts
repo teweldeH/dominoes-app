@@ -1,3 +1,31 @@
+export type Tile = readonly [number, number];
+
+export function generateTiles(max = 6): Tile[] {
+	const tiles: Tile[] = [];
+	for (let a = 0; a <= max; a++) {
+		for (let b = a; b <= max; b++) {
+			tiles.push([a, b]);
+		}
+	}
+	return tiles;
+}
+
+function renderTile([a, b]: Tile): HTMLElement {
+	const tile = document.createElement("li");
+	tile.className = "tile";
+	tile.setAttribute("role", "img");
+	tile.setAttribute("aria-label", `Domino ${a}-${b}`);
+	const left = document.createElement("span");
+	left.textContent = String(a);
+	const divider = document.createElement("span");
+	divider.className = "divider";
+	divider.textContent = "|";
+	const right = document.createElement("span");
+	right.textContent = String(b);
+	tile.append(left, divider, right);
+	return tile;
+}
+
 export function renderApp(root: HTMLElement): void {
 	root.innerHTML = "";
 	const heading = document.createElement("h1");
@@ -5,5 +33,8 @@ export function renderApp(root: HTMLElement): void {
 	const intro = document.createElement("p");
 	intro.textContent =
 		"Built by a software factory. File an issue to add a feature.";
-	root.append(heading, intro);
+	const grid = document.createElement("ul");
+	grid.className = "tile-grid";
+	grid.append(...generateTiles().map(renderTile));
+	root.append(heading, intro, grid);
 }
