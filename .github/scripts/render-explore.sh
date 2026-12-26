@@ -5,6 +5,9 @@
 # `ready-for-human` with a recommendation to add `ready-for-agent`; nothing here
 # starts the implementer.
 #
+# The comment is posted by github-actions, so render-issue-context.sh drops it:
+# the implementer never sees it. It is advice for the human only.
+#
 # Usage: render-explore.sh <run url> < triage.json > comment.md
 # Prints the label to set on stderr as `label=NAME`.
 # Exit 2: the input is not explore's structured output.
@@ -21,7 +24,7 @@ case "$(jq -r '.category' <<<"$triage")" in
 agent-ready)
 	label=ready-for-human
 	headline="Looks ready for an agent"
-	rec="**Recommendation:** add \`ready-for-agent\` to build it. The implementer reads this comment."
+	rec="**Recommendation:** add \`ready-for-agent\` to build it. The implementer reads only the issue and collaborators' comments, not this one: copy any of the plan you want followed into the issue, or into a comment of your own, first."
 	;;
 needs-human)
 	label=ready-for-human
