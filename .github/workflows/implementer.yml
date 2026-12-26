@@ -25,7 +25,10 @@ jobs:
       group: implementer
       cancel-in-progress: false
     env:
-      # One place to swap in a factory GitHub App token later.
+      # GITHUB_TOKEN for labels and comments: its events start no workflows,
+      # so the run's own label swaps can't re-trigger it. The factory App's
+      # token is used only to push and open the PR, so CI (and later the
+      # automated review) run on the PR.
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       ISSUE: ${{ github.event.issue.number }}
@@ -59,8 +62,24 @@ jobs:
             echo "proceed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Short-lived (1 hour, revoked at job end) token for the factory App.
+      # The App has contents + pull requests only, and no workflows
+      # permission, so a run can never push changes to .github/workflows.
+      - name: Mint factory App token
+        id: app-token
+        if: steps.guard.outputs.proceed == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.FACTORY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@v7
         if: steps.guard.outputs.proceed == 'true'
+        with:
+          # Leave no push credentials in the checkout for the agent's session.
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         if: steps.guard.outputs.proceed == 'true'
@@ -95,6 +114,8 @@ jobs:
 
       - name: Open draft PR
         if: steps.guard.outputs.proceed == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -107,10 +128,13 @@ jobs:
           fi
           git commit -m "feat: $ISSUE_TITLE (#$ISSUE)"
           # No open PR exists (guard), so any leftover branch is stale.
-          git push --force -u origin "$BRANCH"
-          pr=$(gh pr create -R "$REPO" --draft --head "$BRANCH" \
+          # Push as the factory App, ignoring any credentials set up earlier.
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git push --force "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          # Opened by the App (not GITHUB_TOKEN), so CI runs on it.
+          pr=$(GH_TOKEN="$APP_TOKEN" gh pr create -R "$REPO" --draft --head "$BRANCH" \
             --title "$ISSUE_TITLE" \
-            --body "$(printf 'Closes #%s\n\nBuilt by the implementer run: %s\n\nCI runs when a human marks this PR ready for review.' "$ISSUE" "$RUN_URL")")
+            --body "$(printf 'Closes #%s\n\nBuilt by the implementer run: %s\n\nCI runs on this PR; mark it ready for review when it looks right.' "$ISSUE" "$RUN_URL")")
           gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress
           gh issue comment "$ISSUE" -R "$REPO" --body "Draft PR opened: $pr"
 
