@@ -39,5 +39,8 @@ export function renderApp(root: HTMLElement): void {
 	const grid = document.createElement("ul");
 	grid.className = "tile-grid";
 	grid.append(...generateTiles().map(renderTile));
-	root.append(heading, intro, grid);
+	const count = document.createElement("p");
+	count.className = "tile-count";
+	count.textContent = "27 tiles";
+	root.append(heading, intro, grid, count);
 }
