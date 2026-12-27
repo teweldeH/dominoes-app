@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "./app";
-import { BOT, CHILD, type Game } from "./rules";
+import { CHILD, type Game } from "./rules";
 import {
 	botLevel,
 	coverHands,
@@ -231,9 +231,10 @@ describe("settings apply from the next game", () => {
 	it("the saved level reaches Ezana's glasses in the next game", () => {
 		play({ mode: "bot" });
 		expect(
-			root.querySelector('.seat.right [data-character="ezana"]'),
+			root.querySelector(
+				'.seat.right [data-character="ezana"][data-glasses="true"]',
+			),
 		).not.toBeNull();
-		expect(BOT).toBe(1);
 	});
 
 	it("cover hands on: pass-and-play starts covered", () => {
