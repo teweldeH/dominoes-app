@@ -377,6 +377,43 @@ button.hand-tile {
 	box-shadow: 0 0 14px 4px var(--gold);
 }
 
+/* Motion: an open end's ring grows in (180 ms), then keeps a slow pulse */
+.end.open {
+	animation:
+		end-grow 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards,
+		end-pulse 2.4s ease-in-out 180ms infinite;
+}
+
+@keyframes end-grow {
+	from {
+		transform: scale(0.4);
+		opacity: 0;
+	}
+	to {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+@keyframes end-pulse {
+	50% {
+		box-shadow: 0 0 22px 8px var(--gold);
+	}
+}
+
+/* Reduced motion: the ring fades in and stays still */
+@media (prefers-reduced-motion: reduce) {
+	.end.open {
+		animation: end-fade 160ms ease-out backwards;
+	}
+
+	@keyframes end-fade {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
 .end:disabled {
 	cursor: default;
 }

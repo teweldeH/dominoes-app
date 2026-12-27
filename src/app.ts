@@ -1,7 +1,15 @@
 import { chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
-import { PLACE_MS, placeFrom, prefersReducedMotion, slideFrom } from "./motion";
+import {
+	drawFrom,
+	drawTotalMs,
+	PLACE_MS,
+	placeFrom,
+	prefersReducedMotion,
+	shake,
+	slideFrom,
+} from "./motion";
 import {
 	BOT,
 	CHILD,
@@ -186,6 +194,7 @@ export function renderApp(
 		const gone = game.hands[placer].findIndex(
 			(t) => !next.hands[placer].some((n) => n[0] === t[0] && n[1] === t[1]),
 		);
+		const handBefore = game.hands[placer].length;
 		game = next;
 		selected = null;
 		clearTimeout(moodTimer);
@@ -198,6 +207,7 @@ export function renderApp(
 		}
 		render();
 		if (before) glide(placer, before, gone);
+		else if (next.hands[placer].length > handBefore) flyIn(placer, handBefore);
 		step();
 	}
 
@@ -236,12 +246,34 @@ export function renderApp(
 				if (old) slideFrom(node, old);
 			});
 		}
+		holdTaps(PLACE_MS);
+	}
+
+	/** Slide the tiles drawn into a hand out of the basket, one after another. */
+	function flyIn(seat: Seat, had: number): void {
+		const reduced = prefersReducedMotion();
+		const basket = root.querySelector<HTMLElement>(".basket");
+		const tiles = [
+			...root.querySelectorAll<HTMLElement>(
+				`[data-seat="${seat}"] .hand > .tile`,
+			),
+		].slice(had);
+		if (!basket || tiles.length === 0) return;
+		const from = basket.getBoundingClientRect();
+		tiles.forEach((node, order) => {
+			drawFrom(node, from, order, reduced);
+		});
+		holdTaps(drawTotalMs(tiles.length, reduced));
+	}
+
+	/** Ignore taps until a moving tile has landed. */
+	function holdTaps(ms: number): void {
 		moving = true;
 		clearTimeout(movingTimer);
 		movingTimer = setTimeout(() => {
 			moving = false;
 			render();
-		}, PLACE_MS);
+		}, ms);
 	}
 
 	function seatMood(seat: Seat): Mood {
@@ -531,7 +563,11 @@ export function renderApp(
 			if (seat?.dataset.seat !== String(game.turn)) return;
 			const handIndex = Number(handButton.dataset.handIndex);
 			const ends = childEnds(handIndex);
-			if (ends.length === 0) return; // fits nowhere: nothing yet
+			if (ends.length === 0) {
+				// Fits nowhere: a small shake, nothing else.
+				shake(handButton, prefersReducedMotion());
+				return;
+			}
 			const [only, ...more] = ends;
 			if (only && more.length === 0) {
 				commit(play(game, { handIndex, end: only }));
