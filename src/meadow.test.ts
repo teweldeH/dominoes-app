@@ -73,12 +73,20 @@ describe("the meadow", () => {
 	});
 
 	it("shows the newest part by scrolling to the far end", () => {
-		plant("flower-red");
-		stop = renderApp(root);
-		const meadow = root.querySelector<HTMLElement>(".meadow");
-		expect(meadow).not.toBeNull();
-		// jsdom has no layout, so scrollWidth is 0; the scroll is still set to it.
-		expect(meadow?.scrollLeft).toBe(meadow?.scrollWidth);
+		// jsdom has no layout, so give every element a width to scroll to.
+		Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+			configurable: true,
+			get: () => 500,
+		});
+		try {
+			plant("flower-red");
+			stop = renderApp(root);
+			const meadow = root.querySelector<HTMLElement>(".meadow");
+			expect(meadow).not.toBeNull();
+			expect(meadow?.scrollLeft).toBe(500);
+		} finally {
+			Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth");
+		}
 	});
 
 	it("still starts a game from a mode button", () => {
