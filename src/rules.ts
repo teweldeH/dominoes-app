@@ -47,8 +47,8 @@ export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
 	return out;
 }
 
-/** Deal 7 tiles each; the child goes first and may play any tile. */
-export function newGame(rng: Rng = Math.random): Game {
+/** Deal 7 tiles each; `first` (the child by default) goes first and may play any tile. */
+export function newGame(rng: Rng = Math.random, first: Seat = CHILD): Game {
 	const tiles = shuffle(generateTiles(), rng);
 	const byValue = (a: Tile, b: Tile) => a[0] - b[0] || a[1] - b[1];
 	return {
@@ -58,7 +58,7 @@ export function newGame(rng: Rng = Math.random): Game {
 			tiles.slice(HAND_SIZE, 2 * HAND_SIZE).sort(byValue),
 		],
 		boneyard: tiles.slice(2 * HAND_SIZE),
-		turn: CHILD,
+		turn: first,
 		outcome: null,
 	};
 }
