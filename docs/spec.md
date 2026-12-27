@@ -61,7 +61,7 @@ seed pick → back to the meadow.
 
 - **Seats**: two fixed seats along the bottom, each character beside its hand; the
   first player left, the second right. Ezana takes the right seat with her hand face
-  down. The seat whose turn it is is lit and its character shows *your-turn*. Seats
+  down. The seat whose turn it is is lit and its character shows _your-turn_. Seats
   never swap.
 - **Line of play**: a full-width band in the middle. The first tile goes in the
   centre; the line grows both ways in one straight row that shrinks to fit, and past
@@ -91,7 +91,7 @@ seed pick → back to the meadow.
 - A child who wins gets the big celebration. In a tie both cheer and every child in
   the game gets the celebration.
 - A child who loses gets a gentle "Great game!" moment (no words shown: the child
-  nods, no confetti) and their character shows *good-sport*.
+  nods, no confetti) and their character shows _good-sport_.
 - When Ezana wins she does a small, kind hop; the big celebration is only ever for a
   child.
 
@@ -111,15 +111,15 @@ seed pick → back to the meadow.
 
 Ivory tiles with the classic pip pattern; each number has its own symbol and color:
 
-| Number | Symbol | Color |
-|---|---|---|
-| 0 | empty sparkle (outline only) | silver-lilac |
-| 1 | heart | red |
-| 2 | star | orange |
-| 3 | moon | yellow |
-| 4 | leaf | green |
-| 5 | gem | blue |
-| 6 | flower | purple |
+| Number | Symbol                       | Color        |
+| ------ | ---------------------------- | ------------ |
+| 0      | empty sparkle (outline only) | silver-lilac |
+| 1      | heart                        | red          |
+| 2      | star                         | orange       |
+| 3      | moon                         | yellow       |
+| 4      | leaf                         | green        |
+| 5      | gem                          | blue         |
+| 6      | flower                       | purple       |
 
 Symbols stay upright when a tile lies sideways. Doubles have no marking. Gold is
 reserved for the playable glow and the open-end glow. Symbol SVG paths:
@@ -141,20 +141,20 @@ badly on purpose.
 
 Quick glide: quiet, ease-out `cubic-bezier(0.16, 1, 0.3, 1)`, no bounce.
 
-| Moment | Motion | Time |
-|---|---|---|
-| Tile to open end | slides from the hand, turning and shrinking into place; a soft white ring fades where it lands | 260 ms |
-| Line makes room, hand closes the gap | other tiles slide at once | 220 ms |
-| Draw from the basket | slides out into the hand, growing and fading in | 280 ms each, 110 ms apart |
-| Ezana thinking | head tilts, three dots fade in turn | 0.9 s, then she plays |
-| Tile that doesn't fit | small side-to-side shake | 220 ms |
-| Open end appears | ring grows in, then a slow pulse | 180 ms |
-| 8 s hint | each playable tile swells once | 600 ms |
-| Your turn | character breathes | 1.8 s loop |
-| Win | card grows in; winner jumps twice; a burst of the six pip symbols; the rainbow of symbols pops in one by one | 1.4 s, then seeds |
-| "Great game!" | fades up beside the child, who nods | 0.7 s, then seeds |
-| Ezana wins | small, kind hop, no burst | |
-| Seed grows | plant grows up in its spot | 500 ms |
+| Moment                               | Motion                                                                                                       | Time                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Tile to open end                     | slides from the hand, turning and shrinking into place; a soft white ring fades where it lands               | 260 ms                    |
+| Line makes room, hand closes the gap | other tiles slide at once                                                                                    | 220 ms                    |
+| Draw from the basket                 | slides out into the hand, growing and fading in                                                              | 280 ms each, 110 ms apart |
+| Ezana thinking                       | head tilts, three dots fade in turn                                                                          | 0.9 s, then she plays     |
+| Tile that doesn't fit                | small side-to-side shake                                                                                     | 220 ms                    |
+| Open end appears                     | ring grows in, then a slow pulse                                                                             | 180 ms                    |
+| 8 s hint                             | each playable tile swells once                                                                               | 600 ms                    |
+| Your turn                            | character breathes                                                                                           | 1.8 s loop                |
+| Win                                  | card grows in; winner jumps twice; a burst of the six pip symbols; the rainbow of symbols pops in one by one | 1.4 s, then seeds         |
+| "Great game!"                        | fades up beside the child, who nods                                                                          | 0.7 s, then seeds         |
+| Ezana wins                           | small, kind hop, no burst                                                                                    |                           |
+| Seed grows                           | plant grows up in its spot                                                                                   | 500 ms                    |
 
 **Reduced motion** (the device setting): nothing travels and nothing loops. Tiles
 and drawn tiles fade in where they land (160 ms) with a glow instead of the ring;
@@ -177,13 +177,13 @@ Meaning is never carried by movement alone.
   a ring fills; letting go early does nothing.
 - English labels, short and plain:
 
-| Setting | Default |
-|---|---|
-| Hints | on |
-| Ezana plays: Easy / Clever | Easy |
-| Cover hands when passing | off |
-| Music | on (effects stay on when music is off) |
-| Start a new meadow | (action) |
+| Setting                    | Default                                |
+| -------------------------- | -------------------------------------- |
+| Hints                      | on                                     |
+| Ezana plays: Easy / Clever | Easy                                   |
+| Cover hands when passing   | off                                    |
+| Music                      | on (effects stay on when music is off) |
+| Start a new meadow         | (action)                               |
 
 - **Start a new meadow** asks a fresh multiplication question (for example 7 × 8)
   answered with number buttons. Wrong closes it quietly. It clears only the meadow.
