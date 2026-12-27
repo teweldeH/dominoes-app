@@ -5,5 +5,7 @@ export default defineConfig({
 	base: "/dominoes-app/",
 	test: {
 		environment: "jsdom",
+		// Keep stylesheet contents so tests can read them with ?raw.
+		css: { include: [/.+/] },
 	},
 });
