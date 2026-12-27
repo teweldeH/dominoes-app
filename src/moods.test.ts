@@ -81,10 +81,10 @@ describe("Kokob at the table", () => {
 		expect(mood(".seat.right")).toBe("idle");
 	});
 
-	it("keeps a placeholder in the second seat in pass-and-play", () => {
+	it("draws a character in both seats in pass-and-play", () => {
 		start("pass", midGame);
 		expect(root.querySelector(".seat.left .character svg")).not.toBeNull();
-		expect(root.querySelector(".seat.right .character svg")).toBeNull();
+		expect(root.querySelector(".seat.right .character svg")).not.toBeNull();
 	});
 
 	it("shows your-turn when lit, nice-move after a tile, then idle", () => {
