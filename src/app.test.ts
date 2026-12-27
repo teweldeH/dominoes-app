@@ -18,7 +18,13 @@ let root: HTMLElement;
 let stop: (() => void) | undefined;
 
 function start(initial?: Game, rng: () => number = () => 0): void {
-	stop = renderApp(root, { initial, rng, botDelayMs: 100, childDelayMs: 50 });
+	stop = renderApp(root, {
+		mode: "bot",
+		initial,
+		rng,
+		botDelayMs: 100,
+		childDelayMs: 50,
+	});
 }
 
 function click(selector: string): void {

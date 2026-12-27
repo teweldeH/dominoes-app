@@ -204,6 +204,58 @@ button {
 	background: #7fb3a6;
 }
 
+.character.two {
+	background: #e8a25a;
+}
+
+/* The start screen */
+.start {
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 48px;
+}
+
+.mode-button {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: center;
+	min-width: 280px;
+	min-height: 240px;
+	padding: 24px;
+	border: 0;
+	border-radius: 32px;
+	background: rgb(255 255 255 / 0.14);
+}
+
+.mode-button .character {
+	width: 120px;
+	height: 120px;
+}
+
+.mode-button.pass .character {
+	width: 96px;
+	height: 96px;
+}
+
+/* The pass-and-play cover */
+.cover {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 0;
+	background: var(--felt);
+}
+
+.cover .character {
+	width: 220px;
+	height: 220px;
+}
+
 .hand {
 	display: flex;
 	flex-wrap: wrap;

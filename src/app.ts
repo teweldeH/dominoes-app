@@ -25,7 +25,13 @@ export interface AppOptions {
 	childDelayMs?: number;
 	/** Start from this game instead of a fresh deal. */
 	initial?: Game;
+	/** Skip the start screen and go straight to this mode. */
+	mode?: Mode;
+	/** The pass-and-play cover (a grown-up setting, off by default). */
+	cover?: boolean;
 }
+
+export type Mode = "bot" | "pass";
 
 const FALLBACK_WIDTH = 1200;
 const HAND_MAX = 58;
@@ -55,9 +61,10 @@ const AGAIN_SVG =
 const CROWN_SVG =
 	'<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28L2 8L14 16L24 2L34 16L46 8L44 28Z" fill="#fffaf0"/></svg>';
 
-function character(seat: Seat): HTMLElement {
+function character(seat: Seat, mode: Mode | null = "bot"): HTMLElement {
 	// A plain placeholder circle until the real characters arrive.
-	const node = el("div", `character ${seat === CHILD ? "child" : "bot"}`);
+	const kind = seat === CHILD ? "child" : mode === "pass" ? "child two" : "bot";
+	const node = el("div", `character ${kind}`);
 	node.setAttribute("aria-hidden", "true");
 	return node;
 }
@@ -75,21 +82,45 @@ export function renderApp(
 	const rng = options.rng ?? Math.random;
 	const botDelay = options.botDelayMs ?? 900;
 	const childDelay = options.childDelayMs ?? 500;
+	const cover = options.cover ?? false;
+	let mode: Mode | null = options.mode ?? null;
+	// Who opens the next pass-and-play game. In memory only, never saved.
+	let opening: Seat = CHILD;
+	// A supplied game is the first one dealt, once a mode is chosen.
+	let firstGame = mode === null ? options.initial : undefined;
 	let game: Game = options.initial ?? newGame(rng);
+	let covered = cover && mode === "pass";
 	let selected: number | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
+	function isHuman(seat: Seat): boolean {
+		return seat === CHILD || mode === "pass";
+	}
+
+	/** The tile in the hand of the player on turn. */
 	function childEnds(handIndex: number): End[] {
-		const tile = game.hands[CHILD][handIndex];
+		const tile = game.hands[game.turn][handIndex];
 		return tile ? endsFor(game.line, tile) : [];
 	}
 
 	function childCanTap(): boolean {
-		return game.turn === CHILD && !game.outcome;
+		return isHuman(game.turn) && !game.outcome && !covered;
 	}
 
 	function commit(next: Game): void {
+		if (cover && mode === "pass" && !next.outcome && next.turn !== game.turn) {
+			covered = true;
+		}
 		game = next;
+		selected = null;
+		render();
+		step();
+	}
+
+	function startGame(): void {
+		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
+		firstGame = undefined;
+		covered = cover && mode === "pass";
 		selected = null;
 		render();
 		step();
@@ -98,10 +129,10 @@ export function renderApp(
 	/** Take the next automatic action, if the player on turn has one. */
 	function step(): void {
 		clearTimeout(timer);
-		if (game.outcome) return;
+		if (game.outcome || covered || mode === null) return;
 		const seat = game.turn;
 		const moves = legalMoves(game);
-		if (moves.length > 0 && seat === CHILD) return; // the child's choice
+		if (moves.length > 0 && isHuman(seat)) return; // the child's choice
 		timer = setTimeout(
 			() => {
 				if (moves.length > 0) {
@@ -111,13 +142,16 @@ export function renderApp(
 				}
 				commit(game.boneyard.length > 0 ? draw(game) : pass(game));
 			},
-			seat === BOT ? botDelay : childDelay,
+			isHuman(seat) ? childDelay : botDelay,
 		);
 	}
 
 	function renderHand(seat: Seat, width: number): HTMLElement {
 		const hand = el("div", "hand");
-		const hidden = seat === BOT;
+		const hidden =
+			mode === "pass"
+				? cover && !game.outcome && (covered || seat !== game.turn)
+				: seat === BOT;
 		const w = handTileWidth(game.hands[seat].length, width);
 		hand.style.setProperty("--w", `${w}px`);
 		game.hands[seat].forEach((tile, i) => {
@@ -145,7 +179,7 @@ export function renderApp(
 		const node = el("div", `seat ${seat === CHILD ? "left" : "right"}`);
 		node.dataset.seat = String(seat);
 		if (game.turn === seat && !game.outcome) node.classList.add("lit");
-		node.append(character(seat), renderHand(seat, width));
+		node.append(character(seat, mode), renderHand(seat, width));
 		return node;
 	}
 
@@ -198,7 +232,7 @@ export function renderApp(
 		for (const seat of outcome.winners) {
 			const winner = el("div", "winner");
 			winner.dataset.winner = String(seat);
-			winner.append(character(seat), icon(CROWN_SVG));
+			winner.append(character(seat, mode), icon(CROWN_SVG));
 			winners.append(winner);
 		}
 		const again = el("button", "again");
@@ -210,7 +244,37 @@ export function renderApp(
 		return card;
 	}
 
+	function renderStart(): HTMLElement {
+		const screen = el("div", "start");
+		const choices: [Mode, Seat[]][] = [
+			["bot", [BOT]],
+			["pass", [CHILD, BOT]],
+		];
+		for (const [choice, faces] of choices) {
+			const button = el("button", `mode-button ${choice}`);
+			button.type = "button";
+			button.dataset.mode = choice;
+			button.setAttribute("aria-label", choice);
+			for (const face of faces) button.append(character(face, choice));
+			screen.append(button);
+		}
+		return screen;
+	}
+
+	function renderCover(): HTMLElement {
+		const card = el("button", "cover");
+		card.type = "button";
+		card.dataset.action = "reveal";
+		card.setAttribute("aria-label", "Show hand");
+		card.append(character(game.turn, mode));
+		return card;
+	}
+
 	function render(): void {
+		if (mode === null) {
+			root.replaceChildren(renderStart());
+			return;
+		}
 		const table = el("div", "table");
 		const basket = el("div", "basket");
 		basket.setAttribute("aria-label", String(game.boneyard.length));
@@ -225,6 +289,7 @@ export function renderApp(
 		table.append(basket, band, seats);
 		const result = renderResult();
 		if (result) table.append(result);
+		if (covered && !game.outcome) table.append(renderCover());
 		root.replaceChildren(table);
 		renderLine(band);
 	}
@@ -232,14 +297,31 @@ export function renderApp(
 	function onClick(event: Event): void {
 		const target = event.target;
 		if (!(target instanceof Element)) return;
-		const again = target.closest<HTMLElement>("[data-action=again]");
-		if (again) {
-			commit(newGame(rng));
+		const pick = target.closest<HTMLElement>("[data-mode]");
+		if (pick && mode === null) {
+			mode = pick.dataset.mode === "pass" ? "pass" : "bot";
+			opening = CHILD;
+			startGame();
+			return;
+		}
+		if (mode === null) return;
+		if (target.closest("[data-action=reveal]")) {
+			covered = false;
+			render();
+			step();
+			return;
+		}
+		if (target.closest("[data-action=again]")) {
+			if (mode === "pass") opening = opening === CHILD ? BOT : CHILD;
+			startGame();
 			return;
 		}
 		if (!childCanTap()) return;
 		const handButton = target.closest<HTMLElement>("[data-hand-index]");
 		if (handButton) {
+			// Only the player on turn plays from their own hand.
+			const seat = handButton.closest<HTMLElement>("[data-seat]");
+			if (seat?.dataset.seat !== String(game.turn)) return;
 			const handIndex = Number(handButton.dataset.handIndex);
 			const ends = childEnds(handIndex);
 			if (ends.length === 0) return; // fits nowhere: nothing yet
