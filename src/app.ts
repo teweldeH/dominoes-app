@@ -43,7 +43,15 @@ import {
 	type Seat,
 	type Tile,
 } from "./rules";
-import { type BotLevel, botLevel, hintsOn } from "./settings";
+import {
+	type BotLevel,
+	botLevel,
+	coverHands,
+	hintsOn,
+	loadSettings,
+	type Settings,
+	saveSetting,
+} from "./settings";
 import { playEffect, startMusic, stopMusic } from "./sound";
 import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
@@ -99,6 +107,10 @@ const HOUSE_SVG =
 	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24L24 8L42 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 24V40H36V24L24 13Z" fill="currentColor"/></svg>';
 const RING_SVG =
 	'<svg class="house-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="1"/></svg>';
+const GEAR_SVG =
+	'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="7" stroke-dasharray="6.3 6.3"/><circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" stroke-width="6"/></svg>';
+const GATE_HOLD_MS = 3000;
+const PANEL_IDLE_MS = 60000;
 const GO_SVG =
 	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6L42 24L14 42Z" fill="currentColor"/></svg>';
 
@@ -164,7 +176,9 @@ export function renderApp(
 	const rng = options.rng ?? Math.random;
 	const botDelay = options.botDelayMs ?? THINK_MS;
 	const childDelay = options.childDelayMs ?? 500;
-	const cover = options.cover ?? false;
+	// Grown-up settings are read again for each new game.
+	let cover = options.cover ?? coverHands();
+	let hints = hintsOn();
 	let mode: Mode | null = options.mode ?? null;
 	// How Ezana plays this game; read again for each new game.
 	let level: BotLevel = options.level ?? botLevel();
@@ -199,6 +213,12 @@ export function renderApp(
 	// The house button is being held: when it started, and the leave timer.
 	let holdStart: number | null = null;
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
+	// The grown-up gear is being held: when it started, and the open timer.
+	let gateStart: number | null = null;
+	let gateTimer: ReturnType<typeof setTimeout> | undefined;
+	// The grown-up panel is open; it closes itself after a quiet minute.
+	let panelOpen = false;
+	let panelTimer: ReturnType<typeof setTimeout> | undefined;
 
 	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
 	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
@@ -348,6 +368,8 @@ export function renderApp(
 		justPlayed = null;
 		hinted = false;
 		level = options.level ?? botLevel();
+		cover = options.cover ?? coverHands();
+		hints = hintsOn();
 		childDrewOn = [];
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
@@ -382,7 +404,7 @@ export function renderApp(
 	/** After about 8 quiet seconds, each playable tile swells once this turn. */
 	function armHint(): void {
 		clearTimeout(hintTimer);
-		if (!hintsOn() || hinted || !childCanTap()) return;
+		if (!hints || hinted || !childCanTap()) return;
 		hintTimer = setTimeout(() => {
 			if (!childCanTap()) return;
 			const tiles = root.querySelectorAll<HTMLElement>(".hand-tile.playable");
@@ -414,7 +436,8 @@ export function renderApp(
 			button.dataset.tile = `${tile[0]}-${tile[1]}`;
 			button.setAttribute("aria-label", `${tile[0]}-${tile[1]}`);
 			const playable = childCanTap() && childEnds(i).length > 0;
-			if (playable) button.classList.add("playable");
+			// With hints off the tile still plays; it just does not glow.
+			if (playable && hints) button.classList.add("playable");
 			if (selected === i) button.classList.add("selected");
 			button.append(renderTileFace(tile[0], tile[1]));
 			hand.append(button);
@@ -548,8 +571,106 @@ export function renderApp(
 			for (const face of faces) button.append(figure(face, choice));
 			buttons.append(button);
 		}
-		screen.append(renderMeadow(), buttons);
+		screen.append(renderMeadow(), buttons, renderGear());
+		if (panelOpen) screen.append(renderPanel());
 		return screen;
+	}
+
+	function renderGear(): HTMLElement {
+		const button = el("button", "gear-button");
+		button.type = "button";
+		button.dataset.action = "gear";
+		button.setAttribute("aria-label", "Grown-ups");
+		button.innerHTML = RING_SVG.replace("house-ring", "gear-ring") + GEAR_SVG;
+		if (gateStart !== null) {
+			button.classList.add("holding");
+			button
+				.querySelector<SVGElement>("circle")
+				?.style.setProperty("animation-delay", `-${Date.now() - gateStart}ms`);
+		}
+		return button;
+	}
+
+	function endGate(): void {
+		clearTimeout(gateTimer);
+		gateTimer = undefined;
+		if (gateStart === null) return;
+		gateStart = null;
+		root.querySelector(".gear-button")?.classList.remove("holding");
+	}
+
+	function closePanel(): void {
+		clearTimeout(panelTimer);
+		panelOpen = false;
+		if (mode === null) render();
+	}
+
+	/** Any touch restarts the quiet minute. */
+	function touchPanel(): void {
+		clearTimeout(panelTimer);
+		if (panelOpen) panelTimer = setTimeout(closePanel, PANEL_IDLE_MS);
+	}
+
+	function renderPanel(): HTMLElement {
+		const settings = loadSettings();
+		const panel = el("div", "panel");
+		panel.setAttribute("role", "dialog");
+		panel.setAttribute("aria-label", "Grown-up settings");
+		const onOff: [string, boolean][] = [
+			["On", true],
+			["Off", false],
+		];
+		const rows: [keyof Settings, string, [string, string | boolean][]][] = [
+			["hints", "Hints", onOff],
+			[
+				"level",
+				"Ezana plays",
+				[
+					["Easy", "easy"],
+					["Clever", "clever"],
+				],
+			],
+			["cover", "Cover hands when passing", onOff],
+			["music", "Music", onOff],
+		];
+		for (const [key, text, choices] of rows) {
+			const line = el("div", "setting");
+			line.dataset.setting = key;
+			const label = el("span", "setting-label");
+			label.textContent = text;
+			line.append(label);
+			for (const [name, value] of choices) {
+				const choice = el("button", "setting-choice");
+				choice.type = "button";
+				choice.dataset.value = String(value);
+				choice.textContent = name;
+				const on = settings[key] === value;
+				choice.classList.toggle("on", on);
+				choice.setAttribute("aria-pressed", String(on));
+				line.append(choice);
+			}
+			panel.append(line);
+		}
+		const close = el("button", "panel-close");
+		close.type = "button";
+		close.dataset.action = "close-panel";
+		close.textContent = "Close";
+		panel.append(close);
+		return panel;
+	}
+
+	function onGateDown(event: Event): void {
+		const target = event.target;
+		if (!(target instanceof Element) || !target.closest(".gear-button")) return;
+		if (gateStart !== null) return;
+		gateStart = Date.now();
+		root.querySelector(".gear-button")?.classList.add("holding");
+		gateTimer = setTimeout(() => {
+			endGate();
+			panelOpen = true;
+			touchPanel();
+			render();
+		}, GATE_HOLD_MS);
 	}
 
 	function renderPick(step: 0 | 1): HTMLElement {
@@ -708,6 +829,23 @@ export function renderApp(
 		) {
 			playEffect("tap");
 		}
+		if (panelOpen) {
+			touchPanel();
+			if (target.closest("[data-action=close-panel]")) {
+				closePanel();
+				return;
+			}
+			const choice = target.closest<HTMLElement>(".setting-choice");
+			const key = choice?.parentElement?.dataset.setting;
+			const raw = choice?.dataset.value;
+			if (key === "level") {
+				saveSetting("level", raw === "clever" ? "clever" : "easy");
+			} else if (key === "hints" || key === "cover" || key === "music") {
+				saveSetting(key, raw === "true");
+			}
+			if (key) render();
+			return;
+		}
 		const pick = target.closest<HTMLElement>("[data-mode]");
 		if (pick && mode === null) {
 			mode = pick.dataset.mode === "pass" ? "pass" : "bot";
@@ -794,8 +932,12 @@ export function renderApp(
 	const onResize = () => render();
 	root.addEventListener("click", onClick);
 	root.addEventListener("pointerdown", onPointerDown);
+	root.addEventListener("pointerdown", onGateDown);
+	root.addEventListener("pointerdown", touchPanel);
 	window.addEventListener("pointerup", endHold);
 	window.addEventListener("pointercancel", endHold);
+	window.addEventListener("pointerup", endGate);
+	window.addEventListener("pointercancel", endGate);
 	window.addEventListener("resize", onResize);
 	render();
 	step();
@@ -806,11 +948,17 @@ export function renderApp(
 		clearTimeout(movingTimer);
 		clearTimeout(hintTimer);
 		clearTimeout(holdTimer);
+		clearTimeout(gateTimer);
+		clearTimeout(panelTimer);
 		stopMusic();
 		root.removeEventListener("click", onClick);
 		root.removeEventListener("pointerdown", onPointerDown);
+		root.removeEventListener("pointerdown", onGateDown);
+		root.removeEventListener("pointerdown", touchPanel);
 		window.removeEventListener("pointerup", endHold);
 		window.removeEventListener("pointercancel", endHold);
+		window.removeEventListener("pointerup", endGate);
+		window.removeEventListener("pointercancel", endGate);
 		window.removeEventListener("resize", onResize);
 	};
 }

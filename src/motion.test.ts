@@ -25,6 +25,7 @@ vi.mock("./settings", () => ({
 	hintsOn: () => hints.on,
 	musicOn: () => false,
 	botLevel: () => "easy",
+	coverHands: () => false,
 }));
 
 const rect = (left: number, top: number, width: number, height: number) =>
