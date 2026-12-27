@@ -400,6 +400,9 @@ button.hand-tile {
 
 .winner {
 	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 .winner .character {
@@ -407,27 +410,37 @@ button.hand-tile {
 	height: 140px;
 }
 
-/* Ezana's cheer stays small and kind. */
-.winner .character.bot {
-	width: 100px;
-	height: 100px;
+/* The big celebration: a child with the six pip symbols around them. */
+.winner.celebration {
+	width: 250px;
+	height: 250px;
 }
 
-.winner .icon {
+.winner.celebration .character {
+	width: 150px;
+	height: 150px;
+}
+
+.pip-symbol {
 	position: absolute;
 	left: 50%;
-	top: -26px;
-	width: 64px;
-	transform: translateX(-50%);
+	top: 50%;
+	width: 44px;
+	height: 44px;
+	margin: -22px;
+	transform: rotate(calc(var(--i) * 60deg)) translateY(-100px)
+		rotate(calc(var(--i) * -60deg));
 }
 
-.winner svg {
+.pip-symbol svg {
 	display: block;
 	width: 100%;
 }
 
-.winner .icon path {
-	fill: #fffaf0;
+/* Ezana's cheer stays small and kind. */
+.winner.kind .character {
+	width: 100px;
+	height: 100px;
 }
 
 .again {

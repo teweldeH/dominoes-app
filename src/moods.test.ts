@@ -109,7 +109,7 @@ describe("the result card", () => {
 		start("bot", game({ line: [[2, 2]], hands: [[[2, 3]], [[4, 4]]] }));
 		root.querySelector<HTMLElement>('[data-tile="2-3"]')?.click();
 		root.querySelector<HTMLElement>("[data-end=left]")?.click();
-		expect(mood(".winner")).toBe("cheer");
+		expect(mood(".winner .character")).toBe("cheer");
 		expect(root.querySelector(".loser")).toBeNull();
 	});
 
@@ -121,7 +121,7 @@ describe("the result card", () => {
 		vi.advanceTimersByTime(100);
 		expect(root.querySelector(".result")).not.toBeNull();
 		expect(mood(".loser")).toBe("good-sport");
-		expect(mood(".winner")).toBe("cheer");
+		expect(mood(".winner .character")).toBe("cheer");
 		expect(
 			root.querySelector('.winner [data-character="ezana"]'),
 		).not.toBeNull();

@@ -27,6 +27,9 @@ function start(initial?: Game, rng: () => number = () => 0): void {
 	});
 }
 
+const mood = (selector: string) =>
+	root.querySelector<HTMLElement>(`${selector} svg`)?.dataset.mood;
+
 function click(selector: string): void {
 	const node = root.querySelector<HTMLElement>(selector);
 	if (!node) throw new Error(`No ${selector}`);
@@ -362,6 +365,88 @@ describe("the result card", () => {
 		);
 		vi.advanceTimersByTime(50);
 		expect(root.querySelectorAll(".winner")).toHaveLength(2);
+	});
+
+	it("rings a winning child with the six pip symbols, in the cheer mood", () => {
+		start(
+			game({ line: [[1, 2]], hands: [[[2, 3]], [[0, 0]]], boneyard: [[5, 5]] }),
+		);
+		click('[data-tile="2-3"]');
+		const winner = root.querySelector<HTMLElement>(".winner.celebration");
+		const symbols = [...(winner?.querySelectorAll("[data-symbol]") ?? [])];
+		expect(symbols.map((s) => (s as HTMLElement).dataset.symbol)).toEqual([
+			"1",
+			"2",
+			"3",
+			"4",
+			"5",
+			"6",
+		]);
+		expect(mood(".winner .character")).toBe("cheer");
+		expect(root.querySelector(".loser")).toBeNull();
+	});
+
+	it("gives the losing child a quiet good-sport moment", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[1, 1]], [[2, 5]]],
+				turn: BOT,
+			}),
+		);
+		vi.advanceTimersByTime(100);
+		expect(mood(".loser")).toBe("good-sport");
+		expect(root.querySelector(".loser .pip-symbol")).toBeNull();
+		expect(root.querySelector(".celebration")).toBeNull();
+		expect(root.querySelector(".result")?.textContent?.trim()).toBe("");
+	});
+
+	it("keeps Ezana's win small: no celebration, no symbols", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[1, 1]], [[2, 5]]],
+				turn: BOT,
+			}),
+		);
+		vi.advanceTimersByTime(100);
+		expect(mood(".winner .character")).toBe("cheer");
+		expect(root.querySelector(".winner.kind")).not.toBeNull();
+		expect(root.querySelector(".celebration")).toBeNull();
+		expect(root.querySelector("[data-symbol]")).toBeNull();
+	});
+
+	it("celebrates a child in a tie against Ezana, and she cheers small", () => {
+		start(
+			game({
+				line: [[2, 2]],
+				hands: [[[3, 3]], [[4, 4]]],
+				boneyard: [],
+				turn: CHILD,
+			}),
+		);
+		vi.advanceTimersByTime(200);
+		expect(root.querySelectorAll(".winner")).toHaveLength(2);
+		expect(root.querySelectorAll(".celebration")).toHaveLength(1);
+		expect(root.querySelectorAll(".winner.kind")).toHaveLength(1);
+	});
+
+	it("celebrates both children in a pass-and-play tie", () => {
+		stop = renderApp(root, {
+			mode: "pass",
+			initial: game({
+				line: [[2, 2]],
+				hands: [[[3, 3]], [[4, 4]]],
+				boneyard: [],
+				turn: CHILD,
+			}),
+			rng: () => 0,
+			botDelayMs: 100,
+			childDelayMs: 50,
+		});
+		vi.advanceTimersByTime(200);
+		expect(root.querySelectorAll(".celebration")).toHaveLength(2);
+		expect(root.querySelectorAll(".winner.kind")).toHaveLength(0);
 	});
 
 	it("starts a fresh game when play again is tapped", () => {
