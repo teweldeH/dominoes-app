@@ -198,24 +198,34 @@ history, no export.
 
 ## 10. Build slices
 
-Each slice is one factory run, leaves the game playable, and comes with tests.
+Each slice is one factory run: it leaves the game playable, comes with tests, and
+fits in the implementer's 60 turns. A slice of about four to six behaviours, or
+two characters' worth of art, fits; the first tries at the whole characters slice
+and the whole motion slice ran out of turns and were split. Each issue is blocked
+by the one before it, and gets `ready-for-agent` only once that one is merged.
 
-1. **A first playable game** against Easy Ezana: rules, table, symbol tiles, tap
-   flow, glow, self-placing, automatic draw, shrink and wrap, plain result card.
-   Placeholder circles for characters. The page opens straight into a game and the
-   old page is removed.
-2. **Pass-and-play**: a start screen with two picture buttons, two-player turns, the
-   first move alternating, and the cover screen built behind a setting that is off.
-3. **Characters**: SVG art for all five, the character pick with saved last picks,
-   and the moods as still poses. Merge waits for the family's OK on the preview.
-4. **Results**: the win celebration, tie, "Great game!" and Ezana's hop, as still
-   screens.
-5. **Motion**: every timing in §6, reduced motion, taps ignored while moving, and
-   the 8-second hint pulse.
-6. **Sound**: Web Audio effects, the music-box loop, the sound button, saved mute.
-7. **The meadow and seeds**: the meadow becomes the start screen, seed pick and
-   order, about 24 SVG things, saving, the pending pick, and the house button. Merge
-   waits for the family's OK on the preview.
-8. **Clever Ezana** and her glasses, behind a setting that defaults to Easy.
-9. **Grown-up settings**: the gear and its gate, the panel, every setting wired,
-   "start a new meadow" with its question, and the 60-second close.
+Slices marked _art_ merge only after the family's OK on the screenshots.
+
+| #   | Slice                                                             | Issue                                                     |
+| --- | ----------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | A first playable game against Ezana                               | [#50](https://github.com/teweldeH/dominoes-app/issues/50) |
+| 2   | Pass-and-play and the start screen                                | [#51](https://github.com/teweldeH/dominoes-app/issues/51) |
+| 3   | The character module and Kokob (_art_)                            | [#52](https://github.com/teweldeH/dominoes-app/issues/52) |
+| 4   | Saba and Lula (_art_)                                             | [#69](https://github.com/teweldeH/dominoes-app/issues/69) |
+| 5   | Hawi and Ezana (_art_)                                            | [#70](https://github.com/teweldeH/dominoes-app/issues/70) |
+| 6   | The character pick                                                | [#71](https://github.com/teweldeH/dominoes-app/issues/71) |
+| 7   | The win celebration and "Great game!"                             | [#53](https://github.com/teweldeH/dominoes-app/issues/53) |
+| 8   | Motion for placing a tile                                         | [#54](https://github.com/teweldeH/dominoes-app/issues/54) |
+| 9   | Motion for drawing, the shake and open ends                       | [#77](https://github.com/teweldeH/dominoes-app/issues/77) |
+| 10  | Motion during play: Ezana thinking, your turn and the hint pulse  | [#78](https://github.com/teweldeH/dominoes-app/issues/78) |
+| 11  | Motion for the results                                            | [#79](https://github.com/teweldeH/dominoes-app/issues/79) |
+| 12  | The sound engine, the sound button and the first effects          | [#55](https://github.com/teweldeH/dominoes-app/issues/55) |
+| 13  | The rest of the sound effects and the music-box loop              | [#80](https://github.com/teweldeH/dominoes-app/issues/80) |
+| 14  | The meadow as the home screen (_art_)                             | [#56](https://github.com/teweldeH/dominoes-app/issues/56) |
+| 15  | Seeds after every game                                            | [#81](https://github.com/teweldeH/dominoes-app/issues/81) |
+| 16  | Mushrooms, butterflies, bees and ladybirds for the meadow (_art_) | [#82](https://github.com/teweldeH/dominoes-app/issues/82) |
+| 17  | The pond and character cameos for the meadow (_art_)              | [#83](https://github.com/teweldeH/dominoes-app/issues/83) |
+| 18  | The house button                                                  | [#84](https://github.com/teweldeH/dominoes-app/issues/84) |
+| 19  | Clever Ezana                                                      | [#57](https://github.com/teweldeH/dominoes-app/issues/57) |
+| 20  | The grown-up gate and settings panel                              | [#58](https://github.com/teweldeH/dominoes-app/issues/58) |
+| 21  | Start a new meadow                                                | [#85](https://github.com/teweldeH/dominoes-app/issues/85) |
