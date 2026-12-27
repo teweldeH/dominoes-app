@@ -1,6 +1,7 @@
 import { chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
+import { renderMeadow, showNewest } from "./meadow";
 import {
 	cardGrow,
 	celebrate,
@@ -470,6 +471,7 @@ export function renderApp(
 
 	function renderStart(): HTMLElement {
 		const screen = el("div", "start");
+		const buttons = el("div", "mode-buttons");
 		const choices: [Mode, Seat[]][] = [
 			["bot", [BOT]],
 			["pass", [CHILD, BOT]],
@@ -480,8 +482,9 @@ export function renderApp(
 			button.dataset.mode = choice;
 			button.setAttribute("aria-label", choice);
 			for (const face of faces) button.append(figure(face, choice));
-			screen.append(button);
+			buttons.append(button);
 		}
+		screen.append(renderMeadow(), buttons);
 		return screen;
 	}
 
@@ -521,6 +524,8 @@ export function renderApp(
 		if (mode === null) {
 			stopMusic();
 			root.replaceChildren(renderStart());
+			const meadow = root.querySelector<HTMLElement>(".meadow");
+			if (meadow) showNewest(meadow);
 			return;
 		}
 		if (pickStep !== null) {
