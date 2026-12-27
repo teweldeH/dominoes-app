@@ -8,12 +8,17 @@
 # The comment is posted by github-actions, so render-issue-context.sh drops it:
 # the implementer never sees it. It is advice for the human only.
 #
-# Usage: render-explore.sh <run url> < triage.json > comment.md
+# "Code run" comes from commands.json (explore-commands.sh, read from the
+# run's transcript), not from the agent's own report.
+#
+# Usage: render-explore.sh <run url> <commands.json> < triage.json > comment.md
+# An empty or unreadable commands.json renders as "unknown".
 # Prints the label to set on stderr as `label=NAME`.
 # Exit 2: the input is not explore's structured output.
 set -euo pipefail
 
 run_url=$1
+commands_file=$2
 
 triage=$(jq -e 'select((.category | type == "string") and (.evidence | type == "array"))' -) || {
 	echo "Explore produced no structured output." >&2
@@ -56,7 +61,34 @@ echo "This is triage advice from an agent that read the issue and the code. A hu
 echo
 jq -r '.summary // ""' <<<"$triage"
 echo
-echo "**Reproduced:** $(jq -r '.reproduced // "not-applicable"' <<<"$triage")"
+# Commands are agent-written text: shown in a fence, with backtick runs that
+# could close it broken up, and long lists or commands cut short.
+max_commands=20
+max_length=200
+if commands=$(jq -ce 'select(type == "array" and all(.[]; (.command | type == "string") and (.error | type == "boolean")))' "$commands_file" 2>/dev/null); then
+	count=$(jq 'length' <<<"$commands")
+	if [ "$count" -eq 0 ]; then
+		echo "**Code run during triage:** none."
+	else
+		echo "**Code run during triage** (from the run's transcript, not the agent's report):"
+		echo
+		echo '```text'
+		# A run of three or more backticks could close the fence: break it up.
+		jq -r --argjson n "$max_commands" --argjson len "$max_length" '
+			.[:$n][]
+			| (.command | gsub("\n"; " ⏎ ") | gsub("`(?=``)"; "` ")) as $c
+			| (if ($c | length) > $len then $c[:$len] + "…" else $c end)
+			  + (if .error then "   [error]" else "" end)
+			| "$ " + .' <<<"$commands"
+		echo '```'
+		if [ "$count" -gt "$max_commands" ]; then
+			echo
+			echo "…and $((count - max_commands)) more. See the run."
+		fi
+	fi
+else
+	echo "**Code run during triage:** unknown (no transcript)."
+fi
 echo
 echo "### Evidence"
 jq -r '.evidence[] | "- \(.)"' <<<"$triage"

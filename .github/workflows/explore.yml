@@ -121,6 +121,11 @@ jobs:
           name: issue-context
           path: .explore
 
+      # Taken before the agent runs, so its edits to the checkout can't change
+      # what reads its transcript.
+      - name: Keep the transcript reader
+        run: cp .github/scripts/explore-commands.sh "$RUNNER_TEMP/"
+
       - name: Explore the issue
         id: explore
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
@@ -147,20 +152,31 @@ jobs:
             --max-turns 40
             --allowedTools "Read,Glob,Grep,Edit,Write,Bash(bun run:*),Bash(git log:*),Bash(git diff:*),Bash(git status:*)"
             --disallowedTools "Bash(gh:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(bunx:*)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["category","summary","evidence","reproduced"],"properties":{"category":{"enum":["agent-ready","needs-human","needs-info","not-a-problem"]},"summary":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}},"reproduced":{"enum":["yes","no","not-applicable"]},"questions":{"type":"array","items":{"type":"string"}},"plan":{"type":"array","items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","additionalProperties":false,"required":["category","summary","evidence"],"properties":{"category":{"enum":["agent-ready","needs-human","needs-info","not-a-problem"]},"summary":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}},"questions":{"type":"array","items":{"type":"string"}},"plan":{"type":"array","items":{"type":"string"}}}}'
 
-      # The triage is agent output: post renders it as data.
+      # The triage is agent output: post renders it as data. The commands come
+      # from the transcript; only the commands are uploaded, never its text.
       - name: Save the triage
         env:
           OUTPUT: ${{ steps.explore.outputs.structured_output }}
+          TRANSCRIPT: ${{ steps.explore.outputs.execution_file }}
         run: |
           mkdir -p "$RUNNER_TEMP/triage"
           printf '%s' "$OUTPUT" > "$RUNNER_TEMP/triage/triage.json"
+          if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+            "$RUNNER_TEMP/explore-commands.sh" < "$TRANSCRIPT" > "$RUNNER_TEMP/triage/commands.json" \
+              || echo "::warning::Could not read the commands from the transcript."
+          else
+            echo "::warning::The run left no transcript."
+          fi
+          touch "$RUNNER_TEMP/triage/commands.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: triage
-          path: ${{ runner.temp }}/triage/triage.json
+          path: |
+            ${{ runner.temp }}/triage/triage.json
+            ${{ runner.temp }}/triage/commands.json
           retention-days: 7
 
   # Runs no code from the checkout's working tree: the renderer comes from main
@@ -189,7 +205,7 @@ jobs:
         shell: bash
         run: |
           code=0
-          .github/scripts/render-explore.sh "$RUN_URL" < "$RUNNER_TEMP/triage/triage.json" > "$RUNNER_TEMP/comment.md" 2> "$RUNNER_TEMP/label" || code=$?
+          .github/scripts/render-explore.sh "$RUN_URL" "$RUNNER_TEMP/triage/commands.json" < "$RUNNER_TEMP/triage/triage.json" > "$RUNNER_TEMP/comment.md" 2> "$RUNNER_TEMP/label" || code=$?
           if [ "$code" -ne 0 ]; then
             echo "::error::$(cat "$RUNNER_TEMP/label")"
             exit 1

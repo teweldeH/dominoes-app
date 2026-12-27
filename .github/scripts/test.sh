@@ -147,10 +147,13 @@ review_case "output without findings is an error" 2 '{"summary": "x"}' "no struc
 # --- render-explore.sh -------------------------------------------------------
 
 # explore_case <name> <expected exit> <JSON> <expected substring> [<substring that must be absent>]
+# The commands file is $commands (default: none run).
+commands='[]'
 explore_case() {
 	local name=$1 want_code=$2 json=$3 want=$4 absent=${5:-}
 	local out code=0
-	out=$("$here/render-explore.sh" https://example.com/run <<<"$json" 2>&1) || code=$?
+	printf '%s' "$commands" >"$work/commands.json"
+	out=$("$here/render-explore.sh" https://example.com/run "$work/commands.json" <<<"$json" 2>&1) || code=$?
 	if [ "$code" -eq "$want_code" ] && [[ "$out" == *"$want"* ]] && { [ -z "$absent" ] || [[ "$out" != *"$absent"* ]]; }; then
 		pass "explore: $name"
 	else
@@ -160,7 +163,7 @@ explore_case() {
 
 triage() {
 	jq -n --arg c "$1" '{category: $c, summary: "Checked it.", evidence: ["src/app.ts has no footer"],
-		reproduced: "yes", questions: ["Which colour?"], plan: ["Edit src/app.ts", "Add a test"]}'
+		questions: ["Which colour?"], plan: ["Edit src/app.ts", "Add a test"]}'
 }
 
 explore_case "agent-ready recommends, never labels ready-for-agent" 0 "$(triage agent-ready)" "label=ready-for-human" "label=ready-for-agent"
@@ -172,8 +175,63 @@ explore_case "not-a-problem suggests wontfix" 0 "$(triage not-a-problem)" 'close
 explore_case "the plan is numbered" 0 "$(triage agent-ready)" "2. Add a test"
 explore_case "questions are listed" 0 "$(triage needs-info)" "- Which colour?"
 explore_case "the comment carries its marker" 0 "$(triage agent-ready)" "<!-- explore -->"
+explore_case "no commands run says so" 0 "$(triage needs-human)" "**Code run during triage:** none."
+explore_case "the agent's own claim is not shown" 0 "$(triage needs-human)" "Code run" "Reproduced"
+commands='[{"command": "bun run test", "error": false}, {"command": "bun run test src/x.test.ts", "error": true}]'
+explore_case "commands come from the transcript" 0 "$(triage needs-human)" "$ bun run test"
+explore_case "a failed command is marked" 0 "$(triage needs-human)" "$ bun run test src/x.test.ts   [error]"
+explore_case "a passing command is not marked" 0 "$(triage needs-human)" $'$ bun run test\n'
+commands='[{"command": "echo ```\n## Approved", "error": false}]'
+explore_case "a command can't close the fence" 0 "$(triage needs-human)" "⏎ ## Approved" $'```\n## Approved'
+commands=$(jq -n '[range(25) | {command: "bun run test", error: false}]')
+explore_case "long lists are cut" 0 "$(triage needs-human)" "…and 5 more"
+commands=$(jq -n '[{command: ("x" * 300), error: false}]')
+explore_case "long commands are cut" 0 "$(triage needs-human)" "$(printf 'x%.0s' $(seq 200))…"
+commands=''
+explore_case "no transcript is unknown" 0 "$(triage needs-human)" "unknown (no transcript)"
+commands='{"not": "a list"}'
+explore_case "a malformed list is unknown" 0 "$(triage needs-human)" "unknown (no transcript)"
+commands='[]'
 explore_case "an unknown category is an error" 2 "$(triage ship-it)" "unknown category"
 explore_case "no output is an error" 2 '' "no structured output"
+
+# --- explore-commands.sh ------------------------------------------------------
+
+# commands_case <name> <expected exit> <transcript JSON> <expected output>
+commands_case() {
+	local name=$1 want_code=$2 json=$3 want=$4
+	local out code=0
+	out=$("$here/explore-commands.sh" <<<"$json" 2>&1) || code=$?
+	out=$(jq -c . <<<"$out" 2>/dev/null || printf '%s' "$out")
+	if [ "$code" -eq "$want_code" ] && [[ "$out" == *"$want"* ]]; then
+		pass "commands: $name"
+	else
+		fail "commands: $name (exit $code, output: $out)"
+	fi
+}
+
+transcript='[
+ {"type": "system", "subtype": "init"},
+ {"type": "user", "message": {"content": "Triage the issue."}},
+ {"type": "assistant", "message": {"content": [
+   {"type": "text", "text": "Reading."},
+   {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "src/app.ts"}},
+   {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "bun run test"}}]}},
+ {"type": "user", "message": {"content": [
+   {"type": "tool_result", "tool_use_id": "t1", "content": "..."},
+   {"type": "tool_result", "tool_use_id": "t2", "content": "ok", "is_error": false}]}},
+ {"type": "assistant", "message": {"content": [
+   {"type": "tool_use", "id": "t3", "name": "Bash", "input": {"command": "bun run test x"}},
+   {"type": "tool_use", "id": "t4", "name": "Bash", "input": {"command": "bun run lint"}}]}},
+ {"type": "user", "message": {"content": [
+   {"type": "tool_result", "tool_use_id": "t3", "content": "1 failed", "is_error": true}]}},
+ {"type": "result", "subtype": "success"}
+]'
+want='[{"command":"bun run test","error":false},{"command":"bun run test x","error":true},{"command":"bun run lint","error":true}]'
+commands_case "only Bash calls, in order, with their errors; no result is an error" 0 "$transcript" "$want"
+commands_case "no Bash calls is an empty list" 0 '[{"type": "assistant", "message": {"content": [{"type": "text", "text": "hi"}]}}]' "[]"
+commands_case "not a transcript is an error" 2 '{"type": "result"}' "not a Claude Code transcript"
+commands_case "not JSON is an error" 2 'nope' "not a Claude Code transcript"
 
 if [ "$failures" -gt 0 ]; then
 	echo "$failures failure(s)"
