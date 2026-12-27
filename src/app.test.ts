@@ -81,4 +81,15 @@ describe("renderApp", () => {
 			expect(a).not.toBe(b);
 		}
 	});
+
+	it("gives each tile a title with its pip total", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const tile = root.querySelector('[aria-label="Domino 4-5"]')?.parentElement;
+		expect(tile?.getAttribute("title")).toBe("Total: 9");
+		const zero = root.querySelector('[aria-label="Domino 0-0"]')?.parentElement;
+		expect(zero?.getAttribute("title")).toBe("Total: 0");
+		for (const li of root.querySelectorAll(".tile"))
+			expect(li.getAttribute("title")).toMatch(/^Total: \d+$/);
+	});
 });
