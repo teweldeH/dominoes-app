@@ -30,6 +30,7 @@ const mood = (selector: string) =>
 	root.querySelector<HTMLElement>(`${selector} svg`)?.dataset.mood;
 
 beforeEach(() => {
+	localStorage.clear();
 	vi.useFakeTimers();
 	root = document.createElement("div");
 	document.body.append(root);

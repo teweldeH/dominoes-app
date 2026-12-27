@@ -42,6 +42,7 @@ const lineTiles = () =>
 	);
 
 beforeEach(() => {
+	localStorage.clear();
 	vi.useFakeTimers();
 	root = document.createElement("div");
 	document.body.append(root);
@@ -449,7 +450,7 @@ describe("the result card", () => {
 		expect(root.querySelectorAll(".winner.kind")).toHaveLength(0);
 	});
 
-	it("starts a fresh game when play again is tapped", () => {
+	it("goes on to the seed pick when the picture button is tapped", () => {
 		start(
 			game({
 				line: [[1, 2]],
@@ -457,10 +458,8 @@ describe("the result card", () => {
 			}),
 		);
 		click('[data-tile="2-3"]');
-		click("[data-action=again]");
+		click("[data-action=seeds]");
 		expect(root.querySelector(".result")).toBeNull();
-		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(7);
-		expect(root.querySelector(".basket .count")?.textContent).toBe("14");
-		expect(lineTiles()).toEqual([]);
+		expect(root.querySelectorAll("[data-seed]")).toHaveLength(3);
 	});
 });

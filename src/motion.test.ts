@@ -62,6 +62,7 @@ function game(): Game {
 }
 
 beforeEach(() => {
+	localStorage.clear();
 	hints.on = true;
 	vi.useFakeTimers();
 	calls = [];
