@@ -23,6 +23,7 @@ let root: HTMLElement;
 let stop: (() => void) | undefined;
 
 beforeEach(() => {
+	localStorage.clear();
 	vi.useFakeTimers();
 	calls = [];
 	Element.prototype.animate = function (frames, options) {

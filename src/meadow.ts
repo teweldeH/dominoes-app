@@ -67,6 +67,84 @@ export function plant(id: string): void {
 	}
 }
 
+const SEEDS_KEY = "dominoes.seeds";
+
+/**
+ * The seats that pick a seed, in order. Against Ezana only the child (seat 0)
+ * picks. In pass-and-play the child who didn't win picks first; if both won,
+ * the one who went first does.
+ */
+export function pickOrder(
+	passAndPlay: boolean,
+	winners: readonly number[],
+	opener: number,
+): number[] {
+	if (!passAndPlay) return [0];
+	const lost = [0, 1].find((seat) => !winners.includes(seat));
+	const first = lost ?? opener;
+	return first === 0 ? [0, 1] : [1, 0];
+}
+
+/** Three things drawn at random from the meadow's things, repeats allowed. */
+export function drawOffer(rng: () => number): string[] {
+	return [0, 1, 2].map((): string => {
+		const index = Math.min(
+			THINGS.length - 1,
+			Math.floor(rng() * THINGS.length),
+		);
+		return (THINGS[index] as Thing).id;
+	});
+}
+
+/** Seed picks not yet made, in the order they are picked; each is three thing ids. */
+export function loadPending(): string[][] {
+	try {
+		const saved: unknown = JSON.parse(localStorage.getItem(SEEDS_KEY) ?? "[]");
+		if (!Array.isArray(saved)) return [];
+		return saved.filter(
+			(offer): offer is string[] =>
+				Array.isArray(offer) && offer.length === 3 && offer.every(isThingId),
+		);
+	} catch {
+		return [];
+	}
+}
+
+export function savePending(offers: readonly string[][]): void {
+	try {
+		if (offers.length === 0) localStorage.removeItem(SEEDS_KEY);
+		else localStorage.setItem(SEEDS_KEY, JSON.stringify(offers));
+	} catch {
+		// Storage may be full or blocked; the offer is simply not kept.
+	}
+}
+
+/** Plant the picked thing and finish the first pending offer. */
+export function pickSeed(id: string): void {
+	const [offer, ...rest] = loadPending();
+	if (!offer?.includes(id)) return;
+	plant(id);
+	savePending(rest);
+}
+
+/** One offer's three things, face up, as buttons. */
+export function renderOffer(offer: readonly string[]): HTMLElement {
+	const row = document.createElement("div");
+	row.className = "seed-choices";
+	for (const id of offer) {
+		const thing = THINGS.find((t) => t.id === id);
+		if (!thing) continue;
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "seed-choice";
+		button.dataset.seed = id;
+		button.setAttribute("aria-label", id);
+		button.innerHTML = thing.svg;
+		row.append(button);
+	}
+	return row;
+}
+
 const HILLS =
 	'<svg class="hills" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100V55C60 30 120 30 200 52C280 74 340 70 400 46V100Z" fill="#8fd694"/><path d="M0 100V72C80 54 150 56 220 70C290 84 350 78 400 66V100Z" fill="#6cc27a"/></svg>';
 

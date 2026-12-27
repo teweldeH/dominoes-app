@@ -112,23 +112,7 @@ describe("pass-and-play", () => {
 		expect(litSeat()).toBe(String(CHILD));
 	});
 
-	it("alternates the first move each game and keeps the mode", () => {
-		startPass({
-			initial: game({ line: [[1, 2]], hands: [[[2, 3]], [[0, 0]]] }),
-		});
-		click('[data-tile="2-3"]');
-		click("[data-action=again]");
-		expect(litSeat()).toBe(String(BOT));
-		expect(root.querySelectorAll(".back")).toHaveLength(0);
-		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(14);
-		// The left seat's tiles do nothing on the right seat's turn.
-		click(".seat.left [data-tile]");
-		expect(lineTiles()).toEqual([]);
-		click(".seat.right [data-tile]");
-		expect(litSeat()).toBe(String(CHILD));
-	});
-
-	it("shows both children on a tie and plays again in the same mode", () => {
+	it("shows both children on a tie, then goes on to the seeds", () => {
 		startPass({
 			initial: game({
 				line: [[2, 2]],
@@ -138,9 +122,8 @@ describe("pass-and-play", () => {
 		vi.advanceTimersByTime(50);
 		expect(root.querySelectorAll(".winner")).toHaveLength(2);
 		expect(root.querySelectorAll(".winner .character.two")).toHaveLength(1);
-		click("[data-action=again]");
-		expect(root.querySelector("[data-mode]")).toBeNull();
-		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(14);
+		click("[data-action=seeds]");
+		expect(root.querySelectorAll("[data-seed]")).toHaveLength(3);
 	});
 });
 

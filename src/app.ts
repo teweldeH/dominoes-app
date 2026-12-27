@@ -1,7 +1,16 @@
 import { chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
-import { renderMeadow, showNewest } from "./meadow";
+import {
+	drawOffer,
+	loadPending,
+	pickOrder,
+	pickSeed,
+	renderMeadow,
+	renderOffer,
+	savePending,
+	showNewest,
+} from "./meadow";
 import {
 	cardGrow,
 	celebrate,
@@ -160,6 +169,10 @@ export function renderApp(
 	let pickStep: 0 | 1 | null = null;
 	let covered = cover && mode === "pass";
 	let selected: number | null = null;
+	// The seed pick is showing (after a result, or left over from last time).
+	let seeding = loadPending().length > 0;
+	// Who went first in this game, for the seed pick order.
+	let opener: Seat = game.turn;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	// The seat that just placed a tile, for a moment.
 	let justPlayed: Seat | null = null;
@@ -311,6 +324,7 @@ export function renderApp(
 		hinted = false;
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
+		opener = game.turn;
 		covered = cover && mode === "pass";
 		selected = null;
 		render();
@@ -462,11 +476,33 @@ export function renderApp(
 		}
 		const again = el("button", "again");
 		again.type = "button";
-		again.dataset.action = "again";
-		again.setAttribute("aria-label", "Play again");
+		again.dataset.action = "seeds";
+		again.setAttribute("aria-label", "Pick a seed");
 		again.append(icon(AGAIN_SVG));
 		card.append(winners, again);
 		return card;
+	}
+
+	/** Offer a seed to each child, in pick order, and keep them until picked. */
+	function offerSeeds(): void {
+		const outcome = game.outcome;
+		if (!outcome) return;
+		const order = pickOrder(mode === "pass", outcome.winners, opener);
+		savePending([...loadPending(), ...order.map(() => drawOffer(rng))]);
+	}
+
+	function renderSeeds(): HTMLElement {
+		const screen = el("div", "seeds");
+		const [offer] = loadPending();
+		if (offer) {
+			if (mode === "bot") {
+				const cheer = el("div", "seed-cheer");
+				cheer.append(figure(BOT, mode, "cheer"));
+				screen.append(cheer);
+			}
+			screen.append(renderOffer(offer));
+		}
+		return screen;
 	}
 
 	function renderStart(): HTMLElement {
@@ -521,6 +557,16 @@ export function renderApp(
 	}
 
 	function render(): void {
+		if (seeding) {
+			if (loadPending().length === 0) {
+				seeding = false;
+				mode = null;
+			} else {
+				stopMusic();
+				root.replaceChildren(renderSeeds());
+				return;
+			}
+		}
 		if (mode === null) {
 			stopMusic();
 			root.replaceChildren(renderStart());
@@ -556,6 +602,7 @@ export function renderApp(
 		if (!game.outcome) resultShown = false;
 		else if (result && !resultShown) {
 			resultShown = true;
+			offerSeeds();
 			playResult(result);
 		}
 	}
@@ -589,6 +636,15 @@ export function renderApp(
 			render();
 			return;
 		}
+		if (seeding) {
+			const seed = target.closest<HTMLElement>("[data-seed]")?.dataset.seed;
+			if (seed) {
+				pickSeed(seed);
+				playEffect("plant");
+				render();
+			}
+			return;
+		}
 		if (mode === null) return;
 		if (pickStep !== null) {
 			const choice = target.closest<HTMLButtonElement>("[data-pick]");
@@ -617,9 +673,9 @@ export function renderApp(
 			step();
 			return;
 		}
-		if (target.closest("[data-action=again]")) {
-			if (mode === "pass") opening = opening === CHILD ? BOT : CHILD;
-			startGame();
+		if (target.closest("[data-action=seeds]")) {
+			seeding = true;
+			render();
 			return;
 		}
 		if (!childCanTap()) return;
