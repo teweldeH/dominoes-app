@@ -150,6 +150,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # A sweep dispatch runs as github-actions[bot], which the action
+          # refuses by default. Only this repo's workflows can be that actor,
+          # and claim has already required a human's ready-for-agent label.
+          allowed_bots: github-actions[bot]
           prompt: |
             You are the implementer for issue #${{ env.ISSUE }} in ${{ github.repository }}.
             The issue, with its collaborators' comments, is in .agent/issue.md. Read it first.
