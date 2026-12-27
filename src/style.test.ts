@@ -7,7 +7,7 @@ const sheets = import.meta.glob("./style.css", {
 });
 
 describe("style", () => {
-	it("uses a green felt table", () => {
-		expect(sheets["./style.css"]).toMatch(/--felt:\s*#2e6b4f;/i);
+	it("uses a plum felt table", () => {
+		expect(sheets["./style.css"]).toMatch(/--felt:\s*#5c2a4d;/i);
 	});
 });
