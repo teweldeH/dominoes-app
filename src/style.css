@@ -360,6 +360,12 @@ button.hand-tile {
 	height: 140px;
 }
 
+/* Ezana's cheer stays small and kind. */
+.winner .character.bot {
+	width: 100px;
+	height: 100px;
+}
+
 .winner .icon {
 	position: absolute;
 	left: 50%;

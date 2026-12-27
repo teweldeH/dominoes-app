@@ -56,13 +56,29 @@ describe("Kokob at the table", () => {
 		],
 	});
 
-	it("sits in the child's seat, and Ezana keeps her placeholder", () => {
+	it("sits in the child's seat, and Ezana takes the bot's seat", () => {
 		start("bot", midGame);
 		expect(
 			root.querySelector('.seat.left [data-character="kokob"]'),
 		).not.toBeNull();
-		expect(root.querySelector(".seat.right .character svg")).toBeNull();
-		expect(root.querySelector(".seat.right .character")).not.toBeNull();
+		expect(
+			root.querySelector('.seat.right [data-character="ezana"]'),
+		).not.toBeNull();
+		expect(root.querySelector("[data-glasses]")).toBeNull();
+	});
+
+	it("shows Ezana thinking while she chooses, then idle", () => {
+		start("bot", { ...midGame, turn: BOT });
+		expect(mood(".seat.right")).toBe("thinking");
+		vi.advanceTimersByTime(100);
+		expect(mood(".seat.right")).toBe("nice-move");
+		vi.advanceTimersByTime(2000);
+		expect(mood(".seat.right")).toBe("idle");
+	});
+
+	it("shows Ezana idle while the child has the turn", () => {
+		start("bot", midGame);
+		expect(mood(".seat.right")).toBe("idle");
 	});
 
 	it("keeps a placeholder in the second seat in pass-and-play", () => {
@@ -105,5 +121,9 @@ describe("the result card", () => {
 		vi.advanceTimersByTime(100);
 		expect(root.querySelector(".result")).not.toBeNull();
 		expect(mood(".loser")).toBe("good-sport");
+		expect(mood(".winner")).toBe("cheer");
+		expect(
+			root.querySelector('.winner [data-character="ezana"]'),
+		).not.toBeNull();
 	});
 });

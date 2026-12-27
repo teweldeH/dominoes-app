@@ -1,23 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { CHARACTER_IDS, drawCharacter, MOODS } from "./characters";
+import { CHARACTER_IDS, drawCharacter, MOODS, moodsFor } from "./characters";
 
 describe("characters", () => {
 	it("knows Kokob by her Latin id", () => {
 		expect(CHARACTER_IDS).toContain("kokob");
 	});
 
-	it("knows Saba and Lula by their Latin ids", () => {
-		expect(CHARACTER_IDS).toEqual(["kokob", "saba", "lula"]);
+	it("knows every character by its Latin id", () => {
+		expect(CHARACTER_IDS).toEqual(["kokob", "saba", "lula", "hawi", "ezana"]);
+	});
+
+	it("gives every character the five moods, and Ezana alone thinking", () => {
+		for (const id of CHARACTER_IDS) {
+			expect(moodsFor(id)).toEqual(
+				id === "ezana" ? [...MOODS, "thinking"] : MOODS,
+			);
+		}
+	});
+
+	it("draws Ezana with small round glasses only when asked", () => {
+		const plain = drawCharacter("ezana", "idle");
+		const glasses = drawCharacter("ezana", "idle", { glasses: true });
+		expect(plain).not.toContain("data-glasses");
+		expect(glasses).toContain('data-glasses="true"');
+		expect(glasses).not.toBe(plain);
+		for (const mood of moodsFor("ezana")) {
+			const svg = drawCharacter("ezana", mood, { glasses: true });
+			const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+			expect(doc.querySelector("parsererror")).toBeNull();
+		}
+	});
+
+	it("keeps glasses for Ezana alone", () => {
+		expect(drawCharacter("hawi", "idle", { glasses: true })).toBe(
+			drawCharacter("hawi", "idle"),
+		);
 	});
 
 	it.each(CHARACTER_IDS)(
 		"draws %s in every mood as its own SVG, with no text and no gold",
 		(id) => {
-			const drawn = MOODS.map((mood) => drawCharacter(id, mood));
-			expect(new Set(drawn).size).toBe(MOODS.length);
+			const moods = moodsFor(id);
+			const drawn = moods.map((mood) => drawCharacter(id, mood));
+			expect(new Set(drawn).size).toBe(moods.length);
 			for (const [i, svg] of drawn.entries()) {
 				expect(svg).toContain(`data-character="${id}"`);
-				expect(svg).toContain(`data-mood="${MOODS[i]}"`);
+				expect(svg).toContain(`data-mood="${moods[i]}"`);
 				expect(svg).not.toMatch(/<(text|title|desc)/);
 				const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
 				expect(doc.querySelector("parsererror")).toBeNull();
