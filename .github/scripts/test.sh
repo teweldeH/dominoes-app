@@ -233,6 +233,33 @@ commands_case "no Bash calls is an empty list" 0 '[{"type": "assistant", "messag
 commands_case "not a transcript is an error" 2 '{"type": "result"}' "not a Claude Code transcript"
 commands_case "not JSON is an error" 2 'nope' "not a Claude Code transcript"
 
+# --- pick-stranded-issue.sh --------------------------------------------------
+
+# pick_case <name> <expected exit> <runs JSON> <issues JSON> <expected stdout>
+pick_case() {
+	local name=$1 want_code=$2 want=$5
+	printf '%s' "$3" >"$work/runs.json"
+	printf '%s' "$4" >"$work/issues.json"
+	local out code=0
+	out=$("$here/pick-stranded-issue.sh" "$work/runs.json" "$work/issues.json" 2>/dev/null) || code=$?
+	if [ "$code" -eq "$want_code" ] && [ "$out" = "$want" ]; then
+		pass "pick: $name"
+	else
+		fail "pick: $name (exit $code, output: $out)"
+	fi
+}
+
+done_runs='[{"status": "completed"}, {"status": "completed"}]'
+pick_case "idle slot picks the lowest issue" 0 "$done_runs" '[{"number": 31}, {"number": 9}, {"number": 12}]' "9"
+pick_case "no runs at all picks too" 0 '[]' '[{"number": 4}]' "4"
+pick_case "nothing labelled picks nothing" 0 "$done_runs" '[]' ""
+pick_case "a run in progress holds the slot" 0 '[{"status": "in_progress"}, {"status": "completed"}]' '[{"number": 9}]' ""
+pick_case "a queued run holds the slot" 0 '[{"status": "queued"}]' '[{"number": 9}]' ""
+pick_case "a pending run holds the slot" 0 '[{"status": "pending"}]' '[{"number": 9}]' ""
+pick_case "unreadable runs dispatch nothing" 2 'nope' '[{"number": 9}]' ""
+pick_case "runs that aren't a list dispatch nothing" 2 '{"status": "completed"}' '[{"number": 9}]' ""
+pick_case "unreadable issues dispatch nothing" 2 "$done_runs" '' ""
+
 if [ "$failures" -gt 0 ]; then
 	echo "$failures failure(s)"
 	exit 1
