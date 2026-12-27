@@ -22,6 +22,10 @@
 
 **The garden**: the enchanted garden the game is played in, where the hearts, stars, moons, leaves, gems and flowers of the pips grow.
 
+**The meadow**: the family's own patch of the garden, shared by everyone who plays on this device. It fills up with what the seeds grow into, gets wider without end, and never loses anything. It is the home screen.
+
+**Seed**: what each child earns for finishing a game, win or lose. The child picks one of three things, shown face up, and it grows in the meadow. The bot earns no seeds.
+
 **Bot**: the computer opponent.
 
 **Pass-and-play**: two people playing on one device, taking turns.
