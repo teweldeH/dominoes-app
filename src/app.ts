@@ -16,7 +16,7 @@ import {
 	type Seat,
 	type Tile,
 } from "./rules";
-import { renderTileFace } from "./tiles";
+import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
 export interface AppOptions {
 	rng?: Rng;
@@ -60,8 +60,6 @@ const BASKET_SVG =
 	'<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M8 18H56L50 44H14Z" fill="#c58a4a"/><path d="M12 28H52M13 36H51M24 18L22 44M32 18V44M40 18L42 44" stroke="#8d5d2b" stroke-width="2" fill="none"/><path d="M8 18C8 8 56 8 56 18" fill="none" stroke="#8d5d2b" stroke-width="3"/></svg>';
 const AGAIN_SVG =
 	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M38 24A14 14 0 1 1 33.9 14.1" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M40 6V19H27Z" fill="currentColor"/></svg>';
-const CROWN_SVG =
-	'<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28L2 8L14 16L24 2L34 16L46 8L44 28Z" fill="#fffaf0"/></svg>';
 
 const PICKABLE: readonly CharacterId[] = ["kokob", "saba", "lula", "hawi"];
 const PICKS_KEY = "dominoes.picks";
@@ -310,9 +308,22 @@ export function renderApp(
 		card.setAttribute("role", "dialog");
 		const winners = el("div", "winners");
 		for (const seat of outcome.winners) {
-			const winner = el("div", "winner");
+			// The big celebration is only ever for a child; Ezana cheers small.
+			const big = isHuman(seat);
+			const winner = el("div", big ? "winner celebration" : "winner kind");
 			winner.dataset.winner = String(seat);
-			winner.append(figure(seat, mode, "cheer"), icon(CROWN_SVG));
+			if (big) {
+				// The six pip symbols ring the winner.
+				for (let n = 1; n <= 6; n++) {
+					const mark = el("span", "pip-symbol");
+					mark.dataset.symbol = String(n);
+					mark.style.setProperty("--i", String(n - 1));
+					mark.style.color = symbolColor(n);
+					mark.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${SYMBOLS[n]?.markup ?? ""}</svg>`;
+					winner.append(mark);
+				}
+			}
+			winner.append(figure(seat, mode, "cheer"));
 			winners.append(winner);
 		}
 		for (const seat of [CHILD, BOT]) {
