@@ -463,3 +463,80 @@ describe("the result card", () => {
 		expect(root.querySelectorAll("[data-seed]")).toHaveLength(3);
 	});
 });
+
+describe("the house button", () => {
+	const midGame = () =>
+		game({
+			line: [[1, 2]],
+			hands: [
+				[
+					[2, 3],
+					[4, 4],
+				],
+				[[0, 0]],
+			],
+		});
+	const press = () =>
+		root
+			.querySelector(".house-button")
+			?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+	const release = () => window.dispatchEvent(new Event("pointerup"));
+
+	it("is on the table, in the corner opposite the sound button", () => {
+		start(midGame());
+		expect(root.querySelector(".house-button")).not.toBeNull();
+		const sheets = import.meta.glob("./style.css", {
+			query: "?raw",
+			import: "default",
+			eager: true,
+		});
+		const css = String(Object.values(sheets)[0]);
+		expect(css).toMatch(/\.sound-button\s*\{[^}]*right:/);
+		expect(css).toMatch(/\.house-button\s*\{[^}]*left:/);
+	});
+
+	it("fills a ring while held and goes to the meadow after a second", () => {
+		start(midGame());
+		press();
+		expect(root.querySelector(".house-button.holding")).not.toBeNull();
+		vi.advanceTimersByTime(900);
+		expect(root.querySelector(".table")).not.toBeNull();
+		vi.advanceTimersByTime(150);
+		expect(root.querySelector(".table")).toBeNull();
+		expect(root.querySelector(".start")).not.toBeNull();
+	});
+
+	it("does nothing when let go early", () => {
+		start(midGame());
+		press();
+		vi.advanceTimersByTime(500);
+		release();
+		expect(root.querySelector(".house-button.holding")).toBeNull();
+		vi.advanceTimersByTime(2000);
+		expect(root.querySelector(".table")).not.toBeNull();
+	});
+
+	it("does nothing on a quick tap", () => {
+		start(midGame());
+		click(".house-button");
+		vi.advanceTimersByTime(2000);
+		expect(root.querySelector(".table")).not.toBeNull();
+	});
+
+	it("earns nothing, loses nothing and offers no seed", () => {
+		localStorage.setItem("dominoes.meadow", "keep");
+		const before = JSON.stringify({ ...localStorage });
+		start(midGame());
+		press();
+		vi.advanceTimersByTime(1100);
+		expect(root.querySelector(".start")).not.toBeNull();
+		expect(root.querySelector("[data-seed]")).toBeNull();
+		expect(JSON.stringify({ ...localStorage })).toBe(before);
+	});
+
+	it("is gone once the game is over", () => {
+		start(game({ line: [[1, 2]], hands: [[[2, 3]], [[0, 0]]] }));
+		click('[data-tile="2-3"]');
+		expect(root.querySelector(".house-button")).toBeNull();
+	});
+});

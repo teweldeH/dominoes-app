@@ -91,6 +91,11 @@ const AGAIN_SVG =
 
 const PICKABLE: readonly CharacterId[] = ["kokob", "saba", "lula", "hawi"];
 const PICKS_KEY = "dominoes.picks";
+const HOUSE_HOLD_MS = 1000;
+const HOUSE_SVG =
+	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 24L24 8L42 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 24V40H36V24L24 13Z" fill="currentColor"/></svg>';
+const RING_SVG =
+	'<svg class="house-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="1"/></svg>';
 const GO_SVG =
 	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6L42 24L14 42Z" fill="currentColor"/></svg>';
 
@@ -183,6 +188,9 @@ export function renderApp(
 	// The 8-second hint: one pulse per turn.
 	let hintTimer: ReturnType<typeof setTimeout> | undefined;
 	let hinted = false;
+	// The house button is being held: when it started, and the leave timer.
+	let holdStart: number | null = null;
+	let holdTimer: ReturnType<typeof setTimeout> | undefined;
 
 	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
 	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
@@ -547,6 +555,57 @@ export function renderApp(
 		return screen;
 	}
 
+	function renderHouse(): HTMLElement {
+		const button = el("button", "house-button");
+		button.type = "button";
+		button.dataset.action = "house";
+		button.setAttribute("aria-label", "Home");
+		button.innerHTML = RING_SVG + HOUSE_SVG;
+		if (holdStart !== null) {
+			// A redraw mid-hold: the ring carries on from where it was.
+			button.classList.add("holding");
+			const ring = button.querySelector<SVGElement>("circle");
+			ring?.style.setProperty(
+				"animation-delay",
+				`-${Date.now() - holdStart}ms`,
+			);
+		}
+		return button;
+	}
+
+	function endHold(): void {
+		clearTimeout(holdTimer);
+		holdTimer = undefined;
+		if (holdStart === null) return;
+		holdStart = null;
+		root.querySelector(".house-button")?.classList.remove("holding");
+	}
+
+	/** Leave the game for the meadow: no seed, nothing saved. */
+	function leaveGame(): void {
+		endHold();
+		clearTimeout(timer);
+		clearTimeout(moodTimer);
+		clearTimeout(movingTimer);
+		clearTimeout(hintTimer);
+		moving = false;
+		justPlayed = null;
+		selected = null;
+		mode = null;
+		render();
+	}
+
+	function onPointerDown(event: Event): void {
+		const target = event.target;
+		if (!(target instanceof Element) || !target.closest(".house-button")) {
+			return;
+		}
+		if (holdStart !== null) return;
+		holdStart = Date.now();
+		root.querySelector(".house-button")?.classList.add("holding");
+		holdTimer = setTimeout(leaveGame, HOUSE_HOLD_MS);
+	}
+
 	function renderCover(): HTMLElement {
 		const card = el("button", "cover");
 		card.type = "button";
@@ -596,6 +655,7 @@ export function renderApp(
 		const result = renderResult();
 		if (result) table.append(result);
 		if (covered && !game.outcome) table.append(renderCover());
+		if (!game.outcome) table.append(renderHouse());
 		root.replaceChildren(table);
 		renderLine(band);
 		armHint();
@@ -713,6 +773,9 @@ export function renderApp(
 
 	const onResize = () => render();
 	root.addEventListener("click", onClick);
+	root.addEventListener("pointerdown", onPointerDown);
+	window.addEventListener("pointerup", endHold);
+	window.addEventListener("pointercancel", endHold);
 	window.addEventListener("resize", onResize);
 	render();
 	step();
@@ -722,8 +785,12 @@ export function renderApp(
 		clearTimeout(moodTimer);
 		clearTimeout(movingTimer);
 		clearTimeout(hintTimer);
+		clearTimeout(holdTimer);
 		stopMusic();
 		root.removeEventListener("click", onClick);
+		root.removeEventListener("pointerdown", onPointerDown);
+		window.removeEventListener("pointerup", endHold);
+		window.removeEventListener("pointercancel", endHold);
 		window.removeEventListener("resize", onResize);
 	};
 }
