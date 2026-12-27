@@ -25,7 +25,7 @@ const things = () =>
 
 describe("the meadow", () => {
 	it("starts with a flower in each pip color, in order", () => {
-		expect(THINGS.map((t) => t.id)).toEqual([
+		expect(THINGS.slice(0, 6).map((t) => t.id)).toEqual([
 			"flower-red",
 			"flower-orange",
 			"flower-yellow",
@@ -39,6 +39,31 @@ describe("the meadow", () => {
 		for (const thing of THINGS) {
 			expect(thing.svg).not.toMatch(/#ffb800|gold/i);
 		}
+	});
+
+	it("adds mushrooms, butterflies, bees and ladybirds, each with its own art", () => {
+		const ids = THINGS.map((t) => t.id);
+		for (const kind of ["mushroom", "butterfly", "bee", "ladybird"]) {
+			expect(
+				ids.filter((id) => id.startsWith(`${kind}-`)).length,
+			).toBeGreaterThanOrEqual(2);
+		}
+		expect(THINGS.length - 6).toBeGreaterThanOrEqual(10);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(new Set(THINGS.map((t) => t.svg)).size).toBe(THINGS.length);
+		for (const thing of THINGS) {
+			expect(thing.svg).toMatch(/^<svg viewBox="0 0 64 96"/);
+			expect(thing.svg).not.toMatch(/NaN|undefined/);
+		}
+	});
+
+	it("grows the new things like flowers", () => {
+		plant("bee-green");
+		plant("mushroom-red");
+		plant("ladybird-blue");
+		stop = renderApp(root);
+		expect(things()).toEqual(["bee-green", "mushroom-red", "ladybird-blue"]);
+		expect(root.querySelectorAll(".meadow-thing svg")).toHaveLength(3);
 	});
 
 	it("is the home screen, with both mode buttons and nothing planted", () => {
