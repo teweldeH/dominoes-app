@@ -33,6 +33,7 @@ import {
 	type Tile,
 } from "./rules";
 import { hintsOn } from "./settings";
+import { playEffect } from "./sound";
 import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
 export interface AppOptions {
@@ -219,8 +220,13 @@ export function renderApp(
 			}, NICE_MOVE_MS);
 		}
 		render();
-		if (before) glide(placer, before, gone);
-		else if (next.hands[placer].length > handBefore) flyIn(placer, handBefore);
+		if (before) {
+			playEffect("place");
+			glide(placer, before, gone);
+		} else if (next.hands[placer].length > handBefore) {
+			playEffect("draw");
+			flyIn(placer, handBefore);
+		}
 		step();
 	}
 
@@ -561,6 +567,11 @@ export function renderApp(
 	function onClick(event: Event): void {
 		const target = event.target;
 		if (!(target instanceof Element)) return;
+		if (
+			target.closest("[data-mode],[data-pick]:not(:disabled),[data-action]")
+		) {
+			playEffect("tap");
+		}
 		const pick = target.closest<HTMLElement>("[data-mode]");
 		if (pick && mode === null) {
 			mode = pick.dataset.mode === "pass" ? "pass" : "bot";
@@ -613,6 +624,7 @@ export function renderApp(
 			if (ends.length === 0) {
 				// Fits nowhere: a small shake, nothing else.
 				shake(handButton, prefersReducedMotion());
+				playEffect("nofit");
 				return;
 			}
 			const [only, ...more] = ends;
@@ -621,6 +633,7 @@ export function renderApp(
 				return;
 			}
 			selected = selected === handIndex ? null : handIndex;
+			playEffect("tap");
 			render();
 			return;
 		}
