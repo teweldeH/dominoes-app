@@ -312,6 +312,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # Rebuild mode comments on the PR when the patch is refused.
+      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ISSUE_TITLE: ${{ needs.claim.outputs.title }}
