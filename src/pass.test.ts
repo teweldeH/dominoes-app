@@ -112,6 +112,20 @@ describe("pass-and-play", () => {
 		expect(litSeat()).toBe(String(CHILD));
 	});
 
+	it("alternates the first move each game", () => {
+		startPass({
+			initial: game({ line: [[1, 2]], hands: [[[2, 3]], [[0, 0]]] }),
+		});
+		click('[data-tile="2-3"]');
+		click("[data-action=seeds]");
+		click("[data-seed]");
+		click("[data-seed]");
+		click("[data-mode=pass]");
+		click("[data-action=go]");
+		click("[data-action=go]");
+		expect(litSeat()).toBe(String(BOT));
+	});
+
 	it("shows both children on a tie, then goes on to the seeds", () => {
 		startPass({
 			initial: game({

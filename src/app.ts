@@ -631,7 +631,6 @@ export function renderApp(
 		const pick = target.closest<HTMLElement>("[data-mode]");
 		if (pick && mode === null) {
 			mode = pick.dataset.mode === "pass" ? "pass" : "bot";
-			opening = CHILD;
 			pickStep = 0;
 			render();
 			return;
@@ -674,6 +673,7 @@ export function renderApp(
 			return;
 		}
 		if (target.closest("[data-action=seeds]")) {
+			if (mode === "pass") opening = opening === CHILD ? BOT : CHILD;
 			seeding = true;
 			render();
 			return;
