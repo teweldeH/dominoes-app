@@ -2,6 +2,7 @@ import { chooseCleverMove, chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
 import {
+	clearMeadow,
 	drawOffer,
 	loadPending,
 	pickOrder,
@@ -162,6 +163,27 @@ function handTileWidth(count: number, available: number): number {
 	return Math.max(HAND_MIN, Math.min(HAND_MAX, fit));
 }
 
+/** A multiplication question and the number buttons to answer it. */
+interface Quiz {
+	a: number;
+	b: number;
+	choices: number[];
+}
+
+/** A fresh question from 2 × 2 to 9 × 9, with the right answer among four. */
+function newQuiz(rng: () => number): Quiz {
+	const factor = () => 2 + Math.floor(rng() * 8);
+	const a = factor();
+	const b = factor();
+	const right = a * b;
+	const choices = new Set([right]);
+	for (const wrong of [right + a, right - a, right + b, right - b, right + 1]) {
+		if (choices.size < 4 && wrong > 0) choices.add(wrong);
+	}
+	for (let n = right + 2; choices.size < 4; n++) choices.add(n);
+	return { a, b, choices: [...choices].sort((x, y) => x - y) };
+}
+
 /** Where the tiles of the line and of one hand were, for the glide. */
 interface Snapshot {
 	line: Map<string, DOMRect>;
@@ -219,6 +241,8 @@ export function renderApp(
 	// The grown-up panel is open; it closes itself after a quiet minute.
 	let panelOpen = false;
 	let panelTimer: ReturnType<typeof setTimeout> | undefined;
+	// The "Start a new meadow" question, while it is showing.
+	let quiz: Quiz | null = null;
 
 	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
 	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
@@ -602,6 +626,7 @@ export function renderApp(
 	function closePanel(): void {
 		clearTimeout(panelTimer);
 		panelOpen = false;
+		quiz = null;
 		if (mode === null) render();
 	}
 
@@ -611,7 +636,26 @@ export function renderApp(
 		if (panelOpen) panelTimer = setTimeout(closePanel, PANEL_IDLE_MS);
 	}
 
+	function renderQuiz(current: Quiz): HTMLElement {
+		const panel = el("div", "panel");
+		panel.setAttribute("role", "dialog");
+		panel.setAttribute("aria-label", "Start a new meadow");
+		const question = el("div", "quiz-question");
+		question.textContent = `${current.a} × ${current.b}`;
+		const answers = el("div", "quiz-answers");
+		for (const n of current.choices) {
+			const button = el("button", "quiz-answer");
+			button.type = "button";
+			button.dataset.answer = String(n);
+			button.textContent = String(n);
+			answers.append(button);
+		}
+		panel.append(question, answers);
+		return panel;
+	}
+
 	function renderPanel(): HTMLElement {
+		if (quiz) return renderQuiz(quiz);
 		const settings = loadSettings();
 		const panel = el("div", "panel");
 		panel.setAttribute("role", "dialog");
@@ -651,6 +695,11 @@ export function renderApp(
 			}
 			panel.append(line);
 		}
+		const fresh = el("button", "panel-fresh");
+		fresh.type = "button";
+		fresh.dataset.action = "new-meadow";
+		fresh.textContent = "Start a new meadow";
+		panel.append(fresh);
 		const close = el("button", "panel-close");
 		close.type = "button";
 		close.dataset.action = "close-panel";
@@ -833,6 +882,22 @@ export function renderApp(
 			touchPanel();
 			if (target.closest("[data-action=close-panel]")) {
 				closePanel();
+				return;
+			}
+			if (quiz) {
+				const answer = target.closest<HTMLElement>("[data-answer]");
+				if (!answer) return;
+				if (Number(answer.dataset.answer) === quiz.a * quiz.b) {
+					clearMeadow();
+					seeding = false;
+				}
+				closePanel();
+				render();
+				return;
+			}
+			if (target.closest("[data-action=new-meadow]")) {
+				quiz = newQuiz(rng);
+				render();
 				return;
 			}
 			const choice = target.closest<HTMLElement>(".setting-choice");

@@ -253,3 +253,71 @@ describe("settings apply from the next game", () => {
 		expect(root.querySelector(".cover")).toBeNull();
 	});
 });
+
+describe("start a new meadow", () => {
+	function seed(): void {
+		localStorage.setItem("dominoes.meadow", '["flower-green"]');
+		localStorage.setItem("dominoes.muted", "1");
+		localStorage.setItem(SETTINGS_KEY, '{"hints":false,"level":"clever"}');
+	}
+
+	// A pending pick is only offered on the meadow, so it is saved once the panel is open.
+	function pend(): void {
+		localStorage.setItem(
+			"dominoes.seeds",
+			JSON.stringify([["flower-green", "flower-green", "flower-green"]]),
+		);
+	}
+
+	function ask(rng: () => number): number {
+		stop = renderApp(root, { rng });
+		openPanel();
+		q("[data-action=new-meadow]").click();
+		const [a, b] = q(".quiz-question").textContent?.split(" × ") ?? [];
+		return Number(a) * Number(b);
+	}
+
+	it("asks a multiplication question with number buttons", () => {
+		const answer = ask(() => 0);
+		expect(q(".quiz-question").textContent).toBe("2 × 2");
+		expect(answer).toBe(4);
+		const buttons = [...root.querySelectorAll<HTMLElement>("[data-answer]")];
+		expect(buttons).toHaveLength(4);
+		expect(buttons.map((b) => b.dataset.answer)).toContain("4");
+	});
+
+	it("asks a fresh question each time", () => {
+		let value = 0;
+		ask(() => value);
+		expect(q(".quiz-question").textContent).toBe("2 × 2");
+		q("[data-answer]").click();
+		value = 0.99;
+		openPanel();
+		q("[data-action=new-meadow]").click();
+		expect(q(".quiz-question").textContent).toBe("9 × 9");
+	});
+
+	it("a wrong answer closes quietly and keeps everything", () => {
+		seed();
+		const answer = ask(() => 0);
+		pend();
+		q(`[data-answer="${answer + 1}"]`).click();
+		expect(root.querySelector(".panel")).toBeNull();
+		expect(root.textContent).not.toMatch(/wrong|try again|sorry/i);
+		expect(localStorage.getItem("dominoes.meadow")).toBe('["flower-green"]');
+		expect(localStorage.getItem("dominoes.seeds")).not.toBeNull();
+	});
+
+	it("a right answer clears only the meadow and the pending pick", () => {
+		seed();
+		const answer = ask(() => 0);
+		pend();
+		q(`[data-answer="${answer}"]`).click();
+		expect(root.querySelector(".panel")).toBeNull();
+		expect(localStorage.getItem("dominoes.meadow")).toBeNull();
+		expect(localStorage.getItem("dominoes.seeds")).toBeNull();
+		expect(localStorage.getItem("dominoes.muted")).toBe("1");
+		expect(loadSettings()).toMatchObject({ hints: false, level: "clever" });
+		expect(root.querySelector(".seeds")).toBeNull();
+	});
+});
