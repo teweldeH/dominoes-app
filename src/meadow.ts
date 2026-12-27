@@ -33,6 +33,70 @@ function flower(id: string, petal: string, edge: string): Thing {
 	};
 }
 
+/** A toadstool on a stalk: a domed cap with cream spots. */
+function mushroom(id: string, cap: string, edge: string, scale: number): Thing {
+	const w = 26 * scale;
+	const top = 92 - 48 * scale;
+	const neck = top + 16 * scale;
+	return {
+		id: `mushroom-${id}`,
+		svg: `<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M${32 - 8 * scale} 92C${32 - 6 * scale} 80 ${32 - 5 * scale} 74 ${32 - 5 * scale} ${neck}L${32 + 5 * scale} ${neck}C${32 + 5 * scale} 74 ${32 + 6 * scale} 80 ${32 + 8 * scale} 92Z" fill="#fff4dc" stroke="#d9c7a3" stroke-width="1.5"/><path d="M${32 - w} ${top + 18 * scale}C${32 - w} ${top - 8 * scale} ${32 + w} ${top - 8 * scale} ${32 + w} ${top + 18 * scale}Z" fill="${cap}" stroke="${edge}" stroke-width="1.5"/><circle cx="${32 - 10 * scale}" cy="${top + 10 * scale}" r="${3 * scale}" fill="#fffaf0"/><circle cx="${32 + 6 * scale}" cy="${top + 5 * scale}" r="${3.5 * scale}" fill="#fffaf0"/><circle cx="${32 + 14 * scale}" cy="${top + 13 * scale}" r="${2.5 * scale}" fill="#fffaf0"/></svg>`,
+	};
+}
+
+/** A butterfly resting on a stem: two pairs of wings and curled feelers. */
+function butterfly(id: string, wing: string, edge: string): Thing {
+	const wings = [
+		"M32 52C18 28 6 36 10 50C12 58 24 58 32 52Z",
+		"M32 52C46 28 58 36 54 50C52 58 40 58 32 52Z",
+		"M32 52C20 54 14 66 20 70C26 74 32 64 32 52Z",
+		"M32 52C44 54 50 66 44 70C38 74 32 64 32 52Z",
+	]
+		.map(
+			(d) =>
+				`<path d="${d}" fill="${wing}" stroke="${edge}" stroke-width="1.5"/>`,
+		)
+		.join("");
+	return {
+		id: `butterfly-${id}`,
+		svg: `<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M32 92C31 80 33 70 32 60" fill="none" stroke="#2f8f46" stroke-width="4" stroke-linecap="round"/>${wings}<circle cx="19" cy="45" r="4" fill="#fffaf0"/><circle cx="45" cy="45" r="4" fill="#fffaf0"/><ellipse cx="32" cy="50" rx="3" ry="11" fill="#5a3b6e"/><path d="M31 40C28 32 24 30 22 31M33 40C36 32 40 30 42 31" fill="none" stroke="#5a3b6e" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+	};
+}
+
+/** A bee over a stem: striped body, soft wings. Bodies are pale, never gold. */
+function bee(id: string, body: string, stripe: string): Thing {
+	return {
+		id: `bee-${id}`,
+		svg: `<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M32 92C33 80 31 70 32 58" fill="none" stroke="#2f8f46" stroke-width="4" stroke-linecap="round"/><ellipse cx="24" cy="32" rx="9" ry="14" transform="rotate(-25 24 32)" fill="#dff1ff" stroke="#8fbfe8" stroke-width="1.5"/><ellipse cx="40" cy="32" rx="9" ry="14" transform="rotate(25 40 32)" fill="#dff1ff" stroke="#8fbfe8" stroke-width="1.5"/><ellipse cx="32" cy="46" rx="14" ry="11" fill="${body}" stroke="${stripe}" stroke-width="1.5"/><path d="M27 36V56M34 36V56M41 38V54" stroke="${stripe}" stroke-width="3.5" fill="none"/><circle cx="19" cy="44" r="6" fill="${stripe}"/><circle cx="17" cy="42" r="1.5" fill="#fffaf0"/></svg>`,
+	};
+}
+
+/** A ladybird on a leaf: a domed shell with pips. */
+function ladybird(
+	id: string,
+	shell: string,
+	edge: string,
+	size: number,
+): Thing {
+	const r = 14 * size;
+	const cy = 74 - 6 * size;
+	const pips = [
+		[-0.45, -0.2, 0.2],
+		[0.45, -0.2, 0.2],
+		[-0.3, 0.45, 0.17],
+		[0.3, 0.45, 0.17],
+	]
+		.map(
+			([dx, dy, pr]) =>
+				`<circle cx="${32 + (dx as number) * r}" cy="${cy + (dy as number) * r}" r="${(pr as number) * r}" fill="#3a2a4a"/>`,
+		)
+		.join("");
+	return {
+		id: `ladybird-${id}`,
+		svg: `<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M32 92C31 84 33 80 32 74" fill="none" stroke="#2f8f46" stroke-width="4" stroke-linecap="round"/><path d="M6 90C14 78 30 76 36 82C30 90 16 94 6 90Z" fill="#4cbf5f"/><circle cx="32" cy="${cy - r * 0.9}" r="${r * 0.45}" fill="#3a2a4a"/><ellipse cx="32" cy="${cy}" rx="${r}" ry="${r * 0.9}" fill="${shell}" stroke="${edge}" stroke-width="1.5"/><path d="M32 ${cy - r * 0.9}V${cy + r * 0.9}" stroke="${edge}" stroke-width="1.5"/>${pips}</svg>`,
+	};
+}
+
 /** Everything the meadow can grow, in the pip colors first. */
 export const THINGS: readonly Thing[] = [
 	flower("red", "#e0405a", "#b32a42"),
@@ -41,6 +105,17 @@ export const THINGS: readonly Thing[] = [
 	flower("green", "#3fa34d", "#2b7a37"),
 	flower("blue", "#3b82d6", "#2561a8"),
 	flower("purple", "#8e4fc9", "#6c35a0"),
+	mushroom("red", "#e0405a", "#b32a42", 1),
+	mushroom("purple", "#8e4fc9", "#6c35a0", 0.7),
+	mushroom("blue", "#3b82d6", "#2561a8", 0.85),
+	butterfly("blue", "#7db5f0", "#2561a8"),
+	butterfly("purple", "#b98ae6", "#6c35a0"),
+	butterfly("orange", "#f6a85a", "#c06512"),
+	bee("green", "#bfe8b0", "#2b7a37"),
+	bee("blue", "#cfe4fa", "#2561a8"),
+	ladybird("red", "#e0405a", "#b32a42", 1),
+	ladybird("orange", "#f08a24", "#c06512", 0.8),
+	ladybird("blue", "#3b82d6", "#2561a8", 0.9),
 ];
 
 function isThingId(value: unknown): value is string {
