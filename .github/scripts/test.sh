@@ -312,17 +312,17 @@ git init -q --bare "$remote"
 png "$work/before.png" a
 png "$work/after.png" b
 sha1=$("$here/push-evidence.sh" "$remote" issue-1/100 "$work/before.png" "$work/after.png")
-if [ "$(git -C "$remote" rev-parse factory-evidence)" = "$sha1" ] &&
-	[ "$(git -C "$remote" ls-tree -r --name-only "$sha1" | tr '\n' ' ')" = "README.md issue-1/100/after.png issue-1/100/before.png " ] &&
-	[ "$(git -C "$remote" rev-list --count "$sha1")" = 1 ]; then
+if [ "$(git --git-dir="$remote" rev-parse factory-evidence)" = "$sha1" ] &&
+	[ "$(git --git-dir="$remote" ls-tree -r --name-only "$sha1" | tr '\n' ' ')" = "README.md issue-1/100/after.png issue-1/100/before.png " ] &&
+	[ "$(git --git-dir="$remote" rev-list --count "$sha1")" = 1 ]; then
 	pass "push: the first push makes the orphan branch"
 else
-	fail "push: the first push makes the orphan branch ($(git -C "$remote" ls-tree -r --name-only factory-evidence | tr '\n' ' '))"
+	fail "push: the first push makes the orphan branch ($(git --git-dir="$remote" ls-tree -r --name-only factory-evidence | tr '\n' ' '))"
 fi
 sha2=$("$here/push-evidence.sh" "$remote" issue-2/101 "$work/after.png")
-if [ "$(git -C "$remote" rev-parse "$sha2^")" = "$sha1" ] &&
-	git -C "$remote" cat-file -e "$sha2:issue-1/100/before.png" &&
-	git -C "$remote" cat-file -e "$sha2:issue-2/101/after.png"; then
+if [ "$(git --git-dir="$remote" rev-parse "$sha2^")" = "$sha1" ] &&
+	git --git-dir="$remote" cat-file -e "$sha2:issue-1/100/before.png" &&
+	git --git-dir="$remote" cat-file -e "$sha2:issue-2/101/after.png"; then
 	pass "push: a later push keeps the earlier folders"
 else
 	fail "push: a later push keeps the earlier folders"
