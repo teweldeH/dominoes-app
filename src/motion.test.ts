@@ -136,26 +136,33 @@ describe("placing a tile", () => {
 	});
 
 	it("ignores taps while a tile is moving, then listens again", () => {
+		// Pass-and-play: nobody else moves, so only the moving tile holds the taps.
 		const g = game();
-		g.hands[CHILD] = [
-			[2, 3],
-			[3, 6],
+		g.hands = [
+			[
+				[2, 3],
+				[5, 6],
+			],
+			[
+				[3, 4],
+				[6, 6],
+			],
 		];
 		stop = renderApp(root, {
-			mode: "bot",
+			mode: "pass",
 			initial: g,
 			rng: () => 0,
 			botDelayMs: 100,
 			childDelayMs: 50,
 		});
 		tap('[data-tile="2-3"]');
-		// Ezana has no move and passes, so it is the child's turn mid-glide.
-		vi.advanceTimersByTime(100);
 		expect(root.querySelectorAll(".line-tile")).toHaveLength(2);
-		tap('[data-tile="3-6"]');
+		// The next player's 3-4 fits the line's end, but the first tile is still moving.
+		vi.advanceTimersByTime(PLACE_MS - 1);
+		tap('[data-tile="3-4"]');
 		expect(root.querySelectorAll(".line-tile")).toHaveLength(2);
-		vi.advanceTimersByTime(PLACE_MS);
-		tap('[data-tile="3-6"]');
+		vi.advanceTimersByTime(1);
+		tap('[data-tile="3-4"]');
 		expect(root.querySelectorAll(".line-tile")).toHaveLength(3);
 	});
 
