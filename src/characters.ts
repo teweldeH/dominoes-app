@@ -1,5 +1,6 @@
 /** What a character is showing at a moment of play. */
-export type Mood = "idle" | "your-turn" | "nice-move" | "cheer" | "good-sport";
+export type Mood =
+	"idle" | "your-turn" | "nice-move" | "thinking" | "cheer" | "good-sport";
 
 export const MOODS: readonly Mood[] = [
 	"idle",
@@ -9,21 +10,40 @@ export const MOODS: readonly Mood[] = [
 	"good-sport",
 ];
 
-/** A character's id is its Latin name. The others join in later issues. */
-export type CharacterId = "kokob" | "saba" | "lula";
+/** A character's id is its Latin name. */
+export type CharacterId = "kokob" | "saba" | "lula" | "hawi" | "ezana";
 
-export const CHARACTER_IDS: readonly CharacterId[] = ["kokob", "saba", "lula"];
+export const CHARACTER_IDS: readonly CharacterId[] = [
+	"kokob",
+	"saba",
+	"lula",
+	"hawi",
+	"ezana",
+];
 
-type Art = (mood: Mood) => string;
+/** The moods a character can show: Ezana alone also thinks. */
+export function moodsFor(id: CharacterId): readonly Mood[] {
+	return id === "ezana" ? [...MOODS, "thinking"] : MOODS;
+}
+
+/** How a character is drawn, beyond its mood. */
+export interface DrawOptions {
+	/** Small round glasses (Ezana only; used later for Clever). */
+	glasses?: boolean;
+}
+
+type Art = (mood: Mood, options: DrawOptions) => string;
 
 const INK = "#4a2f5e";
 const PEARL = "#fdf3fb";
 const RAINBOW = ["#ff6f91", "#ff9f5a", "#7bd88f", "#5cc8f2", "#a98bf0"];
 
 function eyes(mood: Mood): string {
-	const iris = (x: number, r: number) =>
-		`<circle cx="${x}" cy="54" r="${r}" fill="${INK}"/><circle cx="${x + r * 0.35}" cy="${54 - r * 0.35}" r="${r * 0.3}" fill="#fff"/>`;
+	const iris = (x: number, r: number, dx = 0, dy = 0) =>
+		`<circle cx="${x + dx}" cy="${54 + dy}" r="${r}" fill="${INK}"/><circle cx="${x + dx + r * 0.35}" cy="${54 + dy - r * 0.35}" r="${r * 0.3}" fill="#fff"/>`;
 	switch (mood) {
+		case "thinking":
+			return iris(38, 5, 3, -3) + iris(62, 5, 3, -3);
 		case "nice-move":
 		case "cheer":
 			return [38, 62]
@@ -75,6 +95,12 @@ function extras(mood: Mood): string {
 				star(90, 14, 7, "#5cc8f2") +
 				star(8, 46, 4, "#a98bf0") +
 				star(94, 44, 4, "#7bd88f")
+			);
+		case "thinking":
+			return (
+				`<circle cx="80" cy="30" r="2.5" fill="#a98bf0"/>` +
+				`<circle cx="86" cy="20" r="3.5" fill="#5cc8f2"/>` +
+				`<circle cx="92" cy="8" r="5" fill="#ff6f91"/>`
 			);
 		case "good-sport":
 			return `<ellipse cx="30" cy="63" rx="6" ry="3.5" fill="#ffb3c7"/><ellipse cx="70" cy="63" rx="6" ry="3.5" fill="#ffb3c7"/>`;
@@ -200,9 +226,86 @@ const lula: Art = (mood) => {
 	return pose(mood, waves + fins + top + face(skin, mood) + shell);
 };
 
-const ART: Record<CharacterId, Art> = { kokob, saba, lula };
+const hawi: Art = (mood) => {
+	const green = "#7bd88f";
+	const deep = "#4fb56a";
+	const belly = "#d9f7e0";
+	// Soft pink back spikes behind the head, little pearl horns, round ears.
+	const spikes = [28, 40, 50, 60, 72]
+		.map(
+			(x, i) =>
+				`<path d="M${x - 6} 34L${x} ${i === 2 ? 8 : 14}L${x + 6} 34Z" fill="#ff8fab" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`,
+		)
+		.join("");
+	const ears =
+		`<path d="M22 58L8 48L12 68L24 70Z" fill="${deep}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
+		`<path d="M78 58L92 48L88 68L76 70Z" fill="${deep}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+	const horns =
+		`<path d="M34 38L26 18L44 32Z" fill="${PEARL}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		`<path d="M66 38L74 18L56 32Z" fill="${PEARL}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+	const head = `<path d="M26 46Q50 28 74 46L78 64Q78 90 50 90Q22 90 22 64Z" fill="${green}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+	const snout = `<ellipse cx="50" cy="73" rx="17" ry="12" fill="${belly}"/>`;
+	const dots = `<circle cx="36" cy="40" r="2.2" fill="${deep}"/><circle cx="50" cy="37" r="2.2" fill="${deep}"/><circle cx="64" cy="40" r="2.2" fill="${deep}"/>`;
+	return pose(
+		mood,
+		spikes +
+			ears +
+			head +
+			horns +
+			dots +
+			snout +
+			eyes(mood) +
+			`<circle cx="44" cy="73" r="1.6" fill="${INK}" opacity=".5"/><circle cx="56" cy="73" r="1.6" fill="${INK}" opacity=".5"/>` +
+			mouth(mood),
+	);
+};
+
+const ezana: Art = (mood, options) => {
+	const feather = "#a98bf0";
+	const light = "#d9cbfa";
+	const beak = "#ff7a6b";
+	const tufts =
+		`<path d="M26 44L20 14L46 32Z" fill="${feather}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		`<path d="M74 44L80 14L54 32Z" fill="${feather}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+	const wings =
+		`<path d="M24 62Q8 66 10 86Q22 90 28 80Z" fill="${feather}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		`<path d="M76 62Q92 66 90 86Q78 90 72 80Z" fill="${feather}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+	const body = `<path d="M24 50Q24 28 50 28Q76 28 76 50L78 68Q78 92 50 92Q22 92 22 68Z" fill="${feather}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`;
+	const tummy = `<ellipse cx="50" cy="82" rx="16" ry="8" fill="${light}"/>`;
+	const discs = [38, 62]
+		.map(
+			(x) =>
+				`<circle cx="${x}" cy="54" r="13" fill="#fff" stroke="${INK}" stroke-width="2"/>`,
+		)
+		.join("");
+	const nose = `<path d="M44 64L56 64L50 74Z" fill="${beak}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+	const glasses = options.glasses
+		? [38, 62]
+				.map(
+					(x) =>
+						`<circle cx="${x}" cy="54" r="15" fill="none" stroke="${INK}" stroke-width="2.5"/>`,
+				)
+				.join("") +
+			`<path d="M53 53Q50 50 47 53" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`
+		: "";
+	const art =
+		tufts + wings + body + tummy + discs + eyes(mood) + nose + glasses;
+	// Her cheer stays small and kind: one little star, no big burst.
+	if (mood === "cheer") {
+		return `<path d="M88 22L90 28L96 30L90 32L88 38L86 32L80 30L86 28Z" fill="#ff6f91"/><g>${art}</g>`;
+	}
+	return pose(mood, art);
+};
+
+const ART: Record<CharacterId, Art> = { kokob, saba, lula, hawi, ezana };
 
 /** A character drawn in a mood, as the markup of one SVG (no text in it). */
-export function drawCharacter(id: CharacterId, mood: Mood): string {
-	return `<svg viewBox="0 0 100 100" aria-hidden="true" data-character="${id}" data-mood="${mood}">${ART[id](mood)}</svg>`;
+export function drawCharacter(
+	id: CharacterId,
+	mood: Mood,
+	options: DrawOptions = {},
+): string {
+	const glasses =
+		id === "ezana" && options.glasses ? ' data-glasses="true"' : "";
+	return `<svg viewBox="0 0 100 100" aria-hidden="true" data-character="${id}" data-mood="${mood}"${glasses}>${ART[id](mood, options)}</svg>`;
 }

@@ -74,9 +74,9 @@ function character(
 ): HTMLElement {
 	const kind = seat === CHILD ? "child" : mode === "pass" ? "child two" : "bot";
 	const node = el("div", `character ${kind}`);
-	if (mood && seat === CHILD) {
+	if (mood && (seat === CHILD || kind === "bot")) {
 		node.classList.add("art");
-		node.innerHTML = drawCharacter("kokob", mood);
+		node.innerHTML = drawCharacter(seat === CHILD ? "kokob" : "ezana", mood);
 	}
 	node.setAttribute("aria-hidden", "true");
 	return node;
@@ -146,7 +146,8 @@ export function renderApp(
 	function seatMood(seat: Seat): Mood {
 		if (game.outcome) return "idle";
 		if (justPlayed === seat) return "nice-move";
-		return game.turn === seat ? "your-turn" : "idle";
+		if (game.turn !== seat) return "idle";
+		return seat === BOT && mode === "bot" ? "thinking" : "your-turn";
 	}
 
 	function startGame(): void {
