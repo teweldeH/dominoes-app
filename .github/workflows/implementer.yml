@@ -13,6 +13,14 @@ name: Implementer
 on:
   issues:
     types: [labeled]
+  # The sweep (sweep.yml) re-delivers an issue whose labelled run was cancelled
+  # while pending. The claim below still requires `ready-for-agent`.
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to build (it must still have ready-for-agent)
+        required: true
+        type: number
 
 # Each job asks for what it needs; none can write repository contents.
 permissions: {}
@@ -20,21 +28,20 @@ permissions: {}
 # One run in flight repo-wide: the throttle. Runs for other labels get a group
 # of their own, so they never take the slot. GitHub keeps only one pending run
 # per group; extra pending runs are cancelled before they start and their issue
-# simply keeps `ready-for-agent`.
+# keeps `ready-for-agent` until the sweep dispatches it. Dispatches share the slot.
 concurrency:
-  group: implementer-${{ github.event.label.name == 'ready-for-agent' && 'agent' || github.run_id }}
+  group: implementer-${{ (github.event_name == 'workflow_dispatch' || github.event.label.name == 'ready-for-agent') && 'agent' || github.run_id }}
   cancel-in-progress: false
 
 env:
   REPO: ${{ github.repository }}
-  ISSUE: ${{ github.event.issue.number }}
-  ISSUE_TITLE: ${{ github.event.issue.title }}
-  BRANCH: agent/issue-${{ github.event.issue.number }}
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
+  BRANCH: agent/issue-${{ github.event.issue.number || inputs.issue }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
   claim:
-    if: github.event.label.name == 'ready-for-agent'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ready-for-agent'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,6 +51,7 @@ jobs:
     outputs:
       claimed: ${{ steps.claim.outputs.claimed }}
       proceed: ${{ steps.context.outputs.proceed }}
+      title: ${{ steps.claim.outputs.title }}
     env:
       # GITHUB_TOKEN for labels and comments: its events start no workflows,
       # so the run's own label swaps can't re-trigger it.
@@ -54,10 +62,14 @@ jobs:
       - name: Claim issue
         id: claim
         run: |
-          if gh issue view "$ISSUE" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx ready-for-agent; then
+          # A dispatch has no event payload, so read the issue here either way.
+          gh issue view "$ISSUE" -R "$REPO" --json state,title,labels > "$RUNNER_TEMP/issue.json"
+          if jq -e '.state == "OPEN" and any(.labels[]; .name == "ready-for-agent")' "$RUNNER_TEMP/issue.json" > /dev/null; then
             # Explore leaves its triage on ready-for-human or needs-info; claiming clears them.
             gh issue edit "$ISSUE" -R "$REPO" --remove-label ready-for-agent --remove-label ready-for-human --remove-label needs-info --add-label agent-in-progress
             echo "claimed=true" >> "$GITHUB_OUTPUT"
+            # One line: GitHub titles have no newlines, and tr makes sure.
+            echo "title=$(jq -r .title "$RUNNER_TEMP/issue.json" | tr -d '\r\n')" >> "$GITHUB_OUTPUT"
           else
             echo "Issue #$ISSUE no longer has ready-for-agent; nothing to do."
           fi
@@ -139,7 +151,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
-            You are the implementer for issue #${{ github.event.issue.number }} in ${{ github.repository }}.
+            You are the implementer for issue #${{ env.ISSUE }} in ${{ github.repository }}.
             The issue, with its collaborators' comments, is in .agent/issue.md. Read it first.
             Follow CLAUDE.md. Implement exactly what the issue asks, with tests.
             Work until `bun run check` passes.
@@ -193,7 +205,7 @@ jobs:
   # The only job with the factory App's key. It runs git and gh, never code
   # from the repository, so the patch can't reach the key.
   publish:
-    needs: verify
+    needs: [claim, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -201,6 +213,7 @@ jobs:
       issues: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ISSUE_TITLE: ${{ needs.claim.outputs.title }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

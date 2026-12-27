@@ -1,0 +1,73 @@
+# Sweep task: re-delivers `ready-for-agent` issues whose implementer run never
+# started. The implementer's concurrency group keeps one run in flight and one
+# pending; GitHub cancels any extra pending run before it starts, and its issue
+# keeps `ready-for-agent` with nothing to build it.
+#
+# When the implementer slot is idle, the sweep dispatches the lowest-numbered
+# such issue, one per sweep. A label added with GITHUB_TOKEN starts no run, but
+# a workflow_dispatch sent with it does. The implementer's claim (the label
+# swap) is still the gate, so a dispatch for an issue already claimed exits.
+#
+# No agent and no repository code beyond the factory's own script: gh calls
+# with GITHUB_TOKEN only.
+name: Sweep
+
+on:
+  # The chain: each finished Implementer run frees the slot.
+  workflow_run:
+    workflows: [Implementer]
+    types: [completed]
+  # The fallback, if a chain link is lost.
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One sweep at a time, so a clock run and a chain run can't both dispatch.
+concurrency:
+  group: sweep
+  cancel-in-progress: false
+
+env:
+  REPO: ${{ github.repository }}
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Dispatch the next stranded issue
+        run: |
+          list_runs() {
+            gh run list -R "$REPO" --workflow implementer.yml --limit 100 --json status > "$RUNNER_TEMP/runs.json"
+          }
+          list_runs
+          gh issue list -R "$REPO" --label ready-for-agent --state open --limit 100 --json number > "$RUNNER_TEMP/issues.json"
+          issue=$(.github/scripts/pick-stranded-issue.sh "$RUNNER_TEMP/runs.json" "$RUNNER_TEMP/issues.json")
+          [ -n "$issue" ] || exit 0
+
+          echo "Dispatching the implementer for #$issue."
+          gh workflow run implementer.yml -R "$REPO" --ref main -f issue="$issue"
+
+          # Wait until the dispatched run shows as unfinished, so the next
+          # queued sweep sees the slot taken instead of dispatching again.
+          for _ in $(seq 12); do
+            sleep 5
+            list_runs
+            if jq -e 'any(.[]; .status != "completed")' "$RUNNER_TEMP/runs.json" > /dev/null; then
+              exit 0
+            fi
+          done
+          echo "::warning::The dispatched run for #$issue did not show up within 60 s."
