@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "./app";
 import {
+	DRAW_MS,
+	DRAW_STAGGER_MS,
+	drawFrom,
+	drawTotalMs,
 	EASE,
+	END_GROW_MS,
 	MAKE_ROOM_MS,
 	PLACE_MS,
 	placeFrom,
 	REDUCED_FADE_MS,
+	SHAKE_MS,
 } from "./motion";
 import { CHILD, type Game } from "./rules";
 
@@ -150,5 +156,105 @@ describe("placing a tile", () => {
 		expect(fade?.options.duration).toBe(REDUCED_FADE_MS);
 		expect(fade?.frames.some((f) => f.transform !== undefined)).toBe(false);
 		expect(fade?.frames.some((f) => f.boxShadow !== undefined)).toBe(true);
+	});
+});
+
+function drawGame(): Game {
+	const g = game();
+	g.hands[CHILD] = [[5, 6]];
+	g.boneyard = [
+		[2, 3],
+		[3, 4],
+	];
+	return g;
+}
+
+function startFrom(initial: Game): void {
+	stop = renderApp(root, {
+		mode: "bot",
+		initial,
+		rng: () => 0,
+		botDelayMs: 100,
+		childDelayMs: 50,
+	});
+}
+
+function reduceMotion(): void {
+	vi.stubGlobal("matchMedia", (q: string) => ({
+		matches: q.includes("reduce"),
+	}));
+}
+
+describe("drawing from the basket", () => {
+	it("keeps the draw numbers in the motion module", () => {
+		expect(DRAW_MS).toBe(280);
+		expect(DRAW_STAGGER_MS).toBe(110);
+		expect(SHAKE_MS).toBe(220);
+		expect(END_GROW_MS).toBe(180);
+		expect(drawTotalMs(1, false)).toBe(280);
+		expect(drawTotalMs(3, false)).toBe(500);
+		expect(drawTotalMs(3, true)).toBe(380);
+	});
+
+	it("slides the drawn tile in, growing and fading, with the ease", () => {
+		startFrom(drawGame());
+		vi.advanceTimersByTime(50);
+		const drawn = forTile("2-3");
+		expect(drawn).toHaveLength(1);
+		expect(drawn[0]?.options.duration).toBe(DRAW_MS);
+		expect(drawn[0]?.options.easing).toBe(EASE);
+		expect(drawn[0]?.frames[0]?.opacity).toBe(0);
+		expect(String(drawn[0]?.frames[0]?.transform)).toContain("scale(0.3)");
+		expect(drawn[0]?.frames[1]?.opacity).toBe(1);
+	});
+
+	it("staggers tiles drawn together by 110 ms", () => {
+		const nodes = [0, 1, 2].map(() => document.createElement("div"));
+		nodes.forEach((n, i) => {
+			drawFrom(n, rect(0, 0, 10, 10), i, false);
+		});
+		expect(calls.map((c) => c.options.delay)).toEqual([0, 110, 220]);
+	});
+
+	it("ignores taps until the drawn tile lands", () => {
+		const g = drawGame();
+		g.boneyard = [[2, 3]];
+		startFrom(g);
+		vi.advanceTimersByTime(50);
+		tap('[data-tile="2-3"]');
+		expect(root.querySelectorAll(".line-tile")).toHaveLength(1);
+		vi.advanceTimersByTime(DRAW_MS);
+		tap('[data-tile="2-3"]');
+		expect(root.querySelectorAll(".line-tile")).toHaveLength(2);
+	});
+
+	it("with reduced motion the drawn tile only fades in, 160 ms", () => {
+		reduceMotion();
+		startFrom(drawGame());
+		vi.advanceTimersByTime(50);
+		const [fade] = forTile("2-3");
+		expect(fade?.options.duration).toBe(REDUCED_FADE_MS);
+		expect(fade?.frames.some((f) => f.transform !== undefined)).toBe(false);
+	});
+});
+
+describe("a tile that doesn't fit", () => {
+	it("shakes side to side for 220 ms and nothing else happens", () => {
+		start();
+		tap('[data-tile="5-6"]');
+		const shook = forTile("5-6");
+		expect(shook).toHaveLength(1);
+		expect(shook[0]?.options.duration).toBe(SHAKE_MS);
+		expect(shook[0]?.frames.some((f) => f.transform !== undefined)).toBe(true);
+		expect(root.querySelectorAll(".line-tile")).toHaveLength(1);
+	});
+
+	it("with reduced motion it glows instead of moving", () => {
+		reduceMotion();
+		start();
+		tap('[data-tile="5-6"]');
+		const [blink] = forTile("5-6");
+		expect(blink?.frames.some((f) => f.transform !== undefined)).toBe(false);
+		expect(blink?.frames.some((f) => f.boxShadow !== undefined)).toBe(true);
 	});
 });

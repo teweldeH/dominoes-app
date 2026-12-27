@@ -9,6 +9,21 @@ export const MAKE_ROOM_MS = 220;
 /** Reduced motion: a placed tile fades in where it lands. */
 export const REDUCED_FADE_MS = 160;
 
+/** A drawn tile slides out of the basket into the hand, growing and fading in. */
+export const DRAW_MS = 280;
+/** Each further drawn tile starts this long after the one before. */
+export const DRAW_STAGGER_MS = 110;
+/** A tile that doesn't fit shakes side to side. */
+export const SHAKE_MS = 220;
+/** An open end's ring grows in (style.css uses the same), then keeps its slow pulse. */
+export const END_GROW_MS = 180;
+
+/** How long until the last of `count` drawn tiles has landed. */
+export function drawTotalMs(count: number, reduced: boolean): number {
+	const each = reduced ? REDUCED_FADE_MS : DRAW_MS;
+	return Math.max(count - 1, 0) * DRAW_STAGGER_MS + each;
+}
+
 /** Whether the device asks for no travelling or looping motion. */
 export function prefersReducedMotion(): boolean {
 	return (
@@ -22,10 +37,11 @@ function run(
 	keyframes: Keyframe[],
 	duration: number,
 	easing: string = EASE,
+	delay = 0,
 ): void {
 	// No Web Animations (old browsers, jsdom): the tile simply appears.
 	if (typeof node.animate !== "function") return;
-	node.animate(keyframes, { duration, easing, fill: "backwards" });
+	node.animate(keyframes, { duration, easing, delay, fill: "backwards" });
 }
 
 /** Slide a tile that stayed on the table from where it was to where it is. */
@@ -100,4 +116,73 @@ export function placeFrom(
 		fill: "forwards",
 	});
 	fade.onfinish = () => ring.remove();
+}
+
+/**
+ * Bring a drawn tile from the basket into the hand, growing and fading in.
+ * `order` is its place among the tiles drawn together. With reduced motion
+ * it fades in where it lands instead of travelling.
+ */
+export function drawFrom(
+	node: HTMLElement,
+	from: DOMRect,
+	order: number,
+	reduced: boolean,
+): void {
+	const delay = order * DRAW_STAGGER_MS;
+	if (reduced) {
+		run(
+			node,
+			[{ opacity: 0 }, { opacity: 1 }],
+			REDUCED_FADE_MS,
+			"ease-out",
+			delay,
+		);
+		return;
+	}
+	const to = node.getBoundingClientRect();
+	const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+	const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+	run(
+		node,
+		[
+			{ opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(0.3)` },
+			{ opacity: 1, transform: "translate(0, 0) scale(1)" },
+		],
+		DRAW_MS,
+		EASE,
+		delay,
+	);
+}
+
+/**
+ * A tile that doesn't fit: a small side-to-side shake. With reduced motion
+ * nothing moves; the tile blinks with a glow instead.
+ */
+export function shake(node: HTMLElement, reduced: boolean): void {
+	if (reduced) {
+		run(
+			node,
+			[
+				{ boxShadow: "0 0 0 0 rgb(255 255 255 / 0)" },
+				{ boxShadow: "0 0 18px 6px rgb(255 255 255 / 0.9)", offset: 0.5 },
+				{ boxShadow: "0 0 0 0 rgb(255 255 255 / 0)" },
+			],
+			SHAKE_MS,
+			"ease-in-out",
+		);
+		return;
+	}
+	run(
+		node,
+		[
+			{ transform: "translateX(0)" },
+			{ transform: "translateX(-6px)", offset: 0.25 },
+			{ transform: "translateX(6px)", offset: 0.5 },
+			{ transform: "translateX(-4px)", offset: 0.75 },
+			{ transform: "translateX(0)" },
+		],
+		SHAKE_MS,
+		"ease-in-out",
+	);
 }
