@@ -1,6 +1,7 @@
 import { chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
+import { PLACE_MS, placeFrom, prefersReducedMotion, slideFrom } from "./motion";
 import {
 	BOT,
 	CHILD,
@@ -113,6 +114,12 @@ function handTileWidth(count: number, available: number): number {
 	return Math.max(HAND_MIN, Math.min(HAND_MAX, fit));
 }
 
+/** Where the tiles of the line and of one hand were, for the glide. */
+interface Snapshot {
+	line: Map<string, DOMRect>;
+	hand: DOMRect[];
+}
+
 /** Show a game of Draw dominoes against Easy Ezana in `root`. Returns a stop function. */
 export function renderApp(
 	root: HTMLElement,
@@ -138,6 +145,9 @@ export function renderApp(
 	// The seat that just placed a tile, for a moment.
 	let justPlayed: Seat | null = null;
 	let moodTimer: ReturnType<typeof setTimeout> | undefined;
+	// A placed tile is on its way; taps wait until it lands.
+	let moving = false;
+	let movingTimer: ReturnType<typeof setTimeout> | undefined;
 
 	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
 	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
@@ -163,7 +173,7 @@ export function renderApp(
 	}
 
 	function childCanTap(): boolean {
-		return isHuman(game.turn) && !game.outcome && !covered;
+		return isHuman(game.turn) && !game.outcome && !covered && !moving;
 	}
 
 	function commit(next: Game): void {
@@ -172,6 +182,10 @@ export function renderApp(
 		}
 		const placed = next.line.length > game.line.length;
 		const placer = game.turn;
+		const before = placed ? snapshotTiles(placer) : null;
+		const gone = game.hands[placer].findIndex(
+			(t) => !next.hands[placer].some((n) => n[0] === t[0] && n[1] === t[1]),
+		);
 		game = next;
 		selected = null;
 		clearTimeout(moodTimer);
@@ -183,7 +197,51 @@ export function renderApp(
 			}, NICE_MOVE_MS);
 		}
 		render();
+		if (before) glide(placer, before, gone);
 		step();
+	}
+
+	function snapshotTiles(seat: Seat): Snapshot {
+		const line = new Map<string, DOMRect>();
+		for (const node of root.querySelectorAll<HTMLElement>(".line-tile")) {
+			line.set(node.dataset.tile ?? "", node.getBoundingClientRect());
+		}
+		const hand = [
+			...root.querySelectorAll<HTMLElement>(
+				`[data-seat="${seat}"] .hand > .tile`,
+			),
+		].map((node) => node.getBoundingClientRect());
+		return { line, hand };
+	}
+
+	/** Move the placed tile into the line while the others make room. */
+	function glide(seat: Seat, before: Snapshot, gone: number): void {
+		const reduced = prefersReducedMotion();
+		const placed = game.line.find((t) => !before.line.has(`${t[0]}-${t[1]}`));
+		for (const node of root.querySelectorAll<HTMLElement>(".line-tile")) {
+			const from = before.line.get(node.dataset.tile ?? "");
+			if (from) {
+				if (!reduced) slideFrom(node, from);
+			} else if (node.dataset.tile === `${placed?.[0]}-${placed?.[1]}`) {
+				const start = before.hand[gone];
+				if (start) placeFrom(node, start, reduced);
+			}
+		}
+		if (!reduced) {
+			const hand = root.querySelectorAll<HTMLElement>(
+				`[data-seat="${seat}"] .hand > .tile`,
+			);
+			hand.forEach((node, j) => {
+				const old = before.hand[j < gone ? j : j + 1];
+				if (old) slideFrom(node, old);
+			});
+		}
+		moving = true;
+		clearTimeout(movingTimer);
+		movingTimer = setTimeout(() => {
+			moving = false;
+			render();
+		}, PLACE_MS);
 	}
 
 	function seatMood(seat: Seat): Mood {
@@ -195,6 +253,8 @@ export function renderApp(
 
 	function startGame(): void {
 		clearTimeout(moodTimer);
+		clearTimeout(movingTimer);
+		moving = false;
 		justPlayed = null;
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
@@ -499,6 +559,7 @@ export function renderApp(
 	return () => {
 		clearTimeout(timer);
 		clearTimeout(moodTimer);
+		clearTimeout(movingTimer);
 		root.removeEventListener("click", onClick);
 		window.removeEventListener("resize", onResize);
 	};
