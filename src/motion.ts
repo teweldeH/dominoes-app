@@ -29,6 +29,23 @@ export const HINT_AFTER_MS = 8000;
 /** Each playable tile swells once. */
 export const HINT_MS = 600;
 
+/** The result card grows in. */
+export const CARD_GROW_MS = 400;
+/** The winner jumps twice. */
+export const WIN_JUMP_MS = 700;
+/** The six pip symbols fly out and pop in one by one, all done in this long. */
+export const WIN_MS = 1400;
+/** One symbol's own pop. */
+export const WIN_POP_MS = 400;
+/** Reduced motion: the burst of symbols fades in. */
+export const WIN_REDUCED_MS = 600;
+/** "Great game!": the child fades up and gives a small nod. */
+export const GREAT_MS = 700;
+/** Reduced motion: "Great game!" only fades in. */
+export const GREAT_REDUCED_MS = 400;
+/** Ezana's small, kind hop. */
+export const HOP_MS = 500;
+
 /** How long until the last of `count` drawn tiles has landed. */
 export function drawTotalMs(count: number, reduced: boolean): number {
 	const each = reduced ? REDUCED_FADE_MS : DRAW_MS;
@@ -227,6 +244,115 @@ export function hintPulse(node: HTMLElement, reduced: boolean): void {
 			{ transform: "scale(1)" },
 		],
 		HINT_MS,
+		"ease-in-out",
+	);
+}
+
+/** The result card grows in (reduced motion: it fades in). */
+export function cardGrow(card: HTMLElement, reduced: boolean): void {
+	if (reduced) {
+		run(card, [{ opacity: 0 }, { opacity: 1 }], REDUCED_FADE_MS, "ease-out");
+		return;
+	}
+	run(
+		card,
+		[
+			{ opacity: 0, transform: "scale(0.85)" },
+			{ opacity: 1, transform: "scale(1)" },
+		],
+		CARD_GROW_MS,
+	);
+}
+
+/**
+ * A child's win: the winner jumps twice and the six pip symbols fly out from
+ * them, popping in one by one over 1.4 s. With reduced motion nothing travels:
+ * the symbols fade in together.
+ */
+export function celebrate(winner: HTMLElement, reduced: boolean): void {
+	const symbols = [...winner.querySelectorAll<HTMLElement>(".pip-symbol")];
+	if (reduced) {
+		for (const symbol of symbols) {
+			run(symbol, [{ opacity: 0 }, { opacity: 1 }], WIN_REDUCED_MS, "ease-out");
+		}
+		return;
+	}
+	const figure = winner.querySelector<HTMLElement>(".character");
+	if (figure) {
+		run(
+			figure,
+			[
+				{ transform: "translateY(0)" },
+				{ transform: "translateY(-26px)", offset: 0.25 },
+				{ transform: "translateY(0)", offset: 0.5 },
+				{ transform: "translateY(-26px)", offset: 0.75 },
+				{ transform: "translateY(0)" },
+			],
+			WIN_JUMP_MS,
+		);
+	}
+	const gap = (WIN_MS - WIN_POP_MS) / Math.max(symbols.length - 1, 1);
+	symbols.forEach((symbol, order) => {
+		const turn = (order * Math.PI) / 3;
+		// The symbol starts at the winner and flies out to its place on the ring.
+		const x = -Math.sin(turn) * 100;
+		const y = Math.cos(turn) * 100;
+		run(
+			symbol,
+			[
+				{ opacity: 0, scale: "0.2", translate: `${x}px ${y}px` },
+				{ opacity: 1, scale: "1", translate: "0 0" },
+			],
+			WIN_POP_MS,
+			EASE,
+			order * gap,
+		);
+	});
+}
+
+/** Ezana wins: a small, kind hop, no burst. With reduced motion she stays put. */
+export function hop(winner: HTMLElement, reduced: boolean): void {
+	if (reduced) return;
+	const figure = winner.querySelector<HTMLElement>(".character");
+	if (!figure) return;
+	run(
+		figure,
+		[
+			{ transform: "translateY(0)" },
+			{ transform: "translateY(-14px)", offset: 0.5 },
+			{ transform: "translateY(0)" },
+		],
+		HOP_MS,
+	);
+}
+
+/**
+ * "Great game!": the child fades up and gives a small nod; no confetti and no
+ * words. With reduced motion it is a fade alone.
+ */
+export function greatGame(loser: HTMLElement, reduced: boolean): void {
+	if (reduced) {
+		run(loser, [{ opacity: 0 }, { opacity: 1 }], GREAT_REDUCED_MS, "ease-out");
+		return;
+	}
+	run(
+		loser,
+		[
+			{ opacity: 0, transform: "translateY(16px)" },
+			{ opacity: 1, transform: "translateY(0)" },
+		],
+		GREAT_MS,
+	);
+	const figure = loser.querySelector<HTMLElement>(".character");
+	if (!figure) return;
+	run(
+		figure,
+		[
+			{ transform: "rotate(0deg)" },
+			{ transform: "rotate(7deg) translateY(4px)", offset: 0.5 },
+			{ transform: "rotate(0deg)" },
+		],
+		GREAT_MS,
 		"ease-in-out",
 	);
 }
