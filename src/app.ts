@@ -33,7 +33,7 @@ import {
 	type Tile,
 } from "./rules";
 import { hintsOn } from "./settings";
-import { playEffect } from "./sound";
+import { playEffect, startMusic, stopMusic } from "./sound";
 import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
 export interface AppOptions {
@@ -519,13 +519,17 @@ export function renderApp(
 
 	function render(): void {
 		if (mode === null) {
+			stopMusic();
 			root.replaceChildren(renderStart());
 			return;
 		}
 		if (pickStep !== null) {
+			stopMusic();
 			root.replaceChildren(renderPick(pickStep));
 			return;
 		}
+		if (game.outcome) stopMusic();
+		else startMusic();
 		const table = el("div", "table");
 		const basket = el("div", "basket");
 		basket.setAttribute("aria-label", String(game.boneyard.length));
@@ -657,6 +661,7 @@ export function renderApp(
 		clearTimeout(moodTimer);
 		clearTimeout(movingTimer);
 		clearTimeout(hintTimer);
+		stopMusic();
 		root.removeEventListener("click", onClick);
 		window.removeEventListener("resize", onResize);
 	};

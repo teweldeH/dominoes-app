@@ -4,7 +4,17 @@
  * muted, nothing plays.
  */
 
-export type Effect = "tap" | "place" | "draw" | "nofit";
+import { musicOn } from "./settings";
+
+export type Effect =
+	| "tap"
+	| "place"
+	| "draw"
+	| "nofit"
+	| "yourturn"
+	| "win"
+	| "greatgame"
+	| "plant";
 
 const MUTED_KEY = "dominoes.muted";
 
@@ -36,7 +46,43 @@ export const EFFECTS: Record<Effect, readonly Note[]> = {
 	nofit: [
 		{ freq: 220, to: 180, at: 0, length: 0.18, volume: 0.12, wave: "triangle" },
 	],
+	// Two bright notes, the second higher: "your turn".
+	yourturn: [
+		{ freq: 587, at: 0, length: 0.1, volume: 0.12 },
+		{ freq: 784, at: 0.1, length: 0.16, volume: 0.12 },
+	],
+	// A rising "ta-da".
+	win: [
+		{ freq: 392, at: 0, length: 0.12, volume: 0.14 },
+		{ freq: 523, at: 0.12, length: 0.12, volume: 0.14 },
+		{ freq: 659, at: 0.24, length: 0.12, volume: 0.14 },
+		{ freq: 784, at: 0.36, length: 0.4, volume: 0.16 },
+	],
+	// A soft, falling "wah-wah" for "Great game!".
+	greatgame: [
+		{ freq: 392, to: 370, at: 0, length: 0.22, volume: 0.1, wave: "triangle" },
+		{
+			freq: 330,
+			to: 294,
+			at: 0.26,
+			length: 0.34,
+			volume: 0.1,
+			wave: "triangle",
+		},
+	],
+	// A soft thump with a little rising sparkle, ready for seeds.
+	plant: [
+		{ freq: 196, to: 147, at: 0, length: 0.14, volume: 0.2, wave: "triangle" },
+		{ freq: 659, at: 0.1, length: 0.1, volume: 0.08 },
+		{ freq: 784, at: 0.18, length: 0.14, volume: 0.08 },
+	],
 };
+
+/** The music-box scale: C D E G A, five notes with no sour pairs. */
+export const SCALE: readonly number[] = [523.25, 587.33, 659.25, 783.99, 880];
+/** The loop: indexes into SCALE, one per beat. */
+export const TUNE: readonly number[] = [0, 2, 3, 2, 1, 2, 4, 3, 2, 1, 0, 1];
+export const BEAT_MS = 600;
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -89,9 +135,13 @@ export function isAwake(): boolean {
 
 /** Play an effect. Silent until awake and while muted. */
 export function playEffect(effect: Effect): void {
+	playNotes(EFFECTS[effect]);
+}
+
+function playNotes(notes: readonly Note[]): void {
 	if (!context || !master || muted) return;
 	const start = context.currentTime;
-	for (const note of EFFECTS[effect]) {
+	for (const note of notes) {
 		const osc = context.createOscillator();
 		const gain = context.createGain();
 		const from = start + note.at;
@@ -106,6 +156,33 @@ export function playEffect(effect: Effect): void {
 		osc.start(from);
 		osc.stop(end + 0.02);
 	}
+}
+
+let musicTimer: ReturnType<typeof setInterval> | undefined;
+let beat = 0;
+
+function musicBeat(): void {
+	const freq = SCALE[TUNE[beat % TUNE.length] ?? 0];
+	beat++;
+	if (freq === undefined) return;
+	playNotes([{ freq, at: 0, length: 0.9, volume: 0.05 }]);
+}
+
+/** Start the music-box loop, if the music setting is on. Safe to call again. */
+export function startMusic(): void {
+	if (musicTimer !== undefined || !musicOn()) return;
+	beat = 0;
+	musicBeat();
+	musicTimer = setInterval(musicBeat, BEAT_MS);
+}
+
+export function stopMusic(): void {
+	clearInterval(musicTimer);
+	musicTimer = undefined;
+}
+
+export function isMusicPlaying(): boolean {
+	return musicTimer !== undefined;
 }
 
 const SPEAKER_ON =
@@ -145,6 +222,7 @@ export function mountSound(parent: HTMLElement): () => void {
 	document.addEventListener("click", onTap, true);
 	return () => {
 		listeners.delete(show);
+		stopMusic();
 		document.removeEventListener("pointerdown", wake, true);
 		document.removeEventListener("click", onTap, true);
 		button.remove();
