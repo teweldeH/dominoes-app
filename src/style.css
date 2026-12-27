@@ -208,6 +208,22 @@ button {
 	background: #e8a25a;
 }
 
+.character.art {
+	background: transparent;
+	border-radius: 0;
+}
+
+.character.art svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.loser .character {
+	width: 140px;
+	height: 140px;
+}
+
 /* The start screen */
 .start {
 	height: 100%;
