@@ -1,4 +1,5 @@
 import { chooseEasyMove } from "./bot";
+import { drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
 import {
 	BOT,
@@ -38,6 +39,7 @@ const HAND_MAX = 58;
 const HAND_MIN = 30;
 const HAND_GAP = 6;
 const CHARACTER_SPACE = 120;
+const NICE_MOVE_MS = 1200;
 
 function el<K extends keyof HTMLElementTagNameMap>(
 	tag: K,
@@ -61,10 +63,21 @@ const AGAIN_SVG =
 const CROWN_SVG =
 	'<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28L2 8L14 16L24 2L34 16L46 8L44 28Z" fill="#fffaf0"/></svg>';
 
-function character(seat: Seat, mode: Mode | null = "bot"): HTMLElement {
-	// A plain placeholder circle until the real characters arrive.
+/**
+ * A seat's character. Given a mood, the first seat is Kokob; every other seat
+ * keeps a plain placeholder circle until the other characters arrive.
+ */
+function character(
+	seat: Seat,
+	mode: Mode | null = "bot",
+	mood?: Mood,
+): HTMLElement {
 	const kind = seat === CHILD ? "child" : mode === "pass" ? "child two" : "bot";
 	const node = el("div", `character ${kind}`);
+	if (mood && seat === CHILD) {
+		node.classList.add("art");
+		node.innerHTML = drawCharacter("kokob", mood);
+	}
 	node.setAttribute("aria-hidden", "true");
 	return node;
 }
@@ -92,6 +105,9 @@ export function renderApp(
 	let covered = cover && mode === "pass";
 	let selected: number | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	// The seat that just placed a tile, for a moment.
+	let justPlayed: Seat | null = null;
+	let moodTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function isHuman(seat: Seat): boolean {
 		return seat === CHILD || mode === "pass";
@@ -111,13 +127,31 @@ export function renderApp(
 		if (cover && mode === "pass" && !next.outcome && next.turn !== game.turn) {
 			covered = true;
 		}
+		const placed = next.line.length > game.line.length;
+		const placer = game.turn;
 		game = next;
 		selected = null;
+		clearTimeout(moodTimer);
+		justPlayed = placed ? placer : null;
+		if (placed) {
+			moodTimer = setTimeout(() => {
+				justPlayed = null;
+				render();
+			}, NICE_MOVE_MS);
+		}
 		render();
 		step();
 	}
 
+	function seatMood(seat: Seat): Mood {
+		if (game.outcome) return "idle";
+		if (justPlayed === seat) return "nice-move";
+		return game.turn === seat ? "your-turn" : "idle";
+	}
+
 	function startGame(): void {
+		clearTimeout(moodTimer);
+		justPlayed = null;
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
 		covered = cover && mode === "pass";
@@ -179,7 +213,7 @@ export function renderApp(
 		const node = el("div", `seat ${seat === CHILD ? "left" : "right"}`);
 		node.dataset.seat = String(seat);
 		if (game.turn === seat && !game.outcome) node.classList.add("lit");
-		node.append(character(seat, mode), renderHand(seat, width));
+		node.append(character(seat, mode, seatMood(seat)), renderHand(seat, width));
 		return node;
 	}
 
@@ -232,8 +266,15 @@ export function renderApp(
 		for (const seat of outcome.winners) {
 			const winner = el("div", "winner");
 			winner.dataset.winner = String(seat);
-			winner.append(character(seat, mode), icon(CROWN_SVG));
+			winner.append(character(seat, mode, "cheer"), icon(CROWN_SVG));
 			winners.append(winner);
+		}
+		for (const seat of [CHILD, BOT]) {
+			if (outcome.winners.includes(seat) || !isHuman(seat)) continue;
+			const loser = el("div", "loser");
+			loser.dataset.loser = String(seat);
+			loser.append(character(seat, mode, "good-sport"));
+			winners.append(loser);
 		}
 		const again = el("button", "again");
 		again.type = "button";
@@ -351,6 +392,7 @@ export function renderApp(
 
 	return () => {
 		clearTimeout(timer);
+		clearTimeout(moodTimer);
 		root.removeEventListener("click", onClick);
 		window.removeEventListener("resize", onResize);
 	};
