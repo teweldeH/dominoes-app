@@ -1,19 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "./app";
 import {
+	BOT_MOVE_MS,
+	BREATHE_MS,
 	DRAW_MS,
 	DRAW_STAGGER_MS,
 	drawFrom,
 	drawTotalMs,
 	EASE,
 	END_GROW_MS,
+	HINT_AFTER_MS,
+	HINT_MS,
 	MAKE_ROOM_MS,
 	PLACE_MS,
 	placeFrom,
 	REDUCED_FADE_MS,
 	SHAKE_MS,
+	THINK_MS,
 } from "./motion";
 import { CHILD, type Game } from "./rules";
+
+const hints = vi.hoisted(() => ({ on: true }));
+vi.mock("./settings", () => ({ hintsOn: () => hints.on }));
 
 const rect = (left: number, top: number, width: number, height: number) =>
 	({
@@ -51,6 +59,7 @@ function game(): Game {
 }
 
 beforeEach(() => {
+	hints.on = true;
 	vi.useFakeTimers();
 	calls = [];
 	Element.prototype.animate = function (frames, options) {
@@ -256,5 +265,65 @@ describe("a tile that doesn't fit", () => {
 		const [blink] = forTile("5-6");
 		expect(blink?.frames.some((f) => f.transform !== undefined)).toBe(false);
 		expect(blink?.frames.some((f) => f.boxShadow !== undefined)).toBe(true);
+	});
+});
+
+describe("motion during play", () => {
+	it("keeps the thinking, breathing and hint numbers in the motion module", () => {
+		expect(THINK_MS).toBe(900);
+		expect(BREATHE_MS).toBe(1800);
+		expect(HINT_AFTER_MS).toBe(8000);
+		expect(HINT_MS).toBe(600);
+		// Thinking, then the tile travels: about 1.2 s in all.
+		expect(Math.abs(THINK_MS + PLACE_MS - BOT_MOVE_MS)).toBeLessThan(100);
+	});
+
+	it("shows Ezana's three dots in a bubble while she thinks", () => {
+		stop = renderApp(root, {
+			mode: "bot",
+			initial: { ...game(), turn: 1 },
+			rng: () => 0,
+		});
+		expect(root.querySelectorAll(".seat.right .think-bubble")).toHaveLength(1);
+		expect(root.querySelectorAll(".seat.right .think-dot")).toHaveLength(3);
+	});
+
+	it("swells each playable tile once after 8 quiet seconds, never again that turn", () => {
+		start();
+		vi.advanceTimersByTime(HINT_AFTER_MS - 1);
+		expect(forTile("2-3")).toHaveLength(0);
+		vi.advanceTimersByTime(1);
+		const swell = forTile("2-3");
+		expect(swell).toHaveLength(1);
+		expect(swell[0]?.options.duration).toBe(HINT_MS);
+		expect(swell[0]?.frames.some((f) => f.transform !== undefined)).toBe(true);
+		// 5-6 fits nowhere, so it does not pulse.
+		expect(forTile("5-6")).toHaveLength(0);
+		vi.advanceTimersByTime(HINT_AFTER_MS * 3);
+		expect(forTile("2-3")).toHaveLength(1);
+	});
+
+	it("waits for a child who is still doing something", () => {
+		start();
+		vi.advanceTimersByTime(HINT_AFTER_MS - 100);
+		window.dispatchEvent(new Event("resize"));
+		vi.advanceTimersByTime(HINT_AFTER_MS - 100);
+		expect(forTile("2-3")).toHaveLength(0);
+	});
+
+	it("with reduced motion the hint is a glow, not a swell", () => {
+		reduceMotion();
+		start();
+		vi.advanceTimersByTime(HINT_AFTER_MS);
+		const [glow] = forTile("2-3");
+		expect(glow?.frames.some((f) => f.transform !== undefined)).toBe(false);
+		expect(glow?.frames.some((f) => f.boxShadow !== undefined)).toBe(true);
+	});
+
+	it("gives no hint when the hints setting is off", () => {
+		hints.on = false;
+		start();
+		vi.advanceTimersByTime(HINT_AFTER_MS * 2);
+		expect(forTile("2-3")).toHaveLength(0);
 	});
 });

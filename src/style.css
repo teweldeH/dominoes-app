@@ -418,6 +418,71 @@ button.hand-tile {
 	cursor: default;
 }
 
+/* Motion during play: Ezana thinking (0.9 s) and the your-turn breathing (1.8 s) */
+.character svg[data-mood="thinking"] .pose {
+	transform-box: view-box;
+	transform-origin: 50px 90px;
+	animation: think-tilt 900ms ease-in-out infinite;
+}
+
+.character svg[data-mood="thinking"] .think-dot {
+	animation: think-dot 900ms ease-in-out infinite;
+	animation-delay: calc(var(--i) * 300ms);
+}
+
+.character svg[data-mood="your-turn"] {
+	transform-origin: 50% 90%;
+	animation: breathe 1800ms ease-in-out infinite;
+}
+
+@keyframes think-tilt {
+	0%,
+	100% {
+		transform: rotate(-6deg);
+	}
+	50% {
+		transform: rotate(6deg);
+	}
+}
+
+@keyframes think-dot {
+	0%,
+	100% {
+		opacity: 0.15;
+	}
+	33% {
+		opacity: 1;
+	}
+}
+
+@keyframes breathe {
+	50% {
+		transform: scale(1.06);
+	}
+}
+
+/* Reduced motion: nothing loops; Ezana's dots only fade in, once */
+@media (prefers-reduced-motion: reduce) {
+	.character svg[data-mood="thinking"] .pose {
+		animation: none;
+	}
+
+	.character svg[data-mood="thinking"] .think-dot {
+		animation: think-fade 300ms ease-out backwards;
+		animation-delay: calc(var(--i) * 300ms);
+	}
+
+	.character svg[data-mood="your-turn"] {
+		animation: none;
+	}
+
+	@keyframes think-fade {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
 /* The result card */
 .result {
 	position: absolute;
