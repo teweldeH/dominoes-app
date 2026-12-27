@@ -24,6 +24,7 @@ const hints = vi.hoisted(() => ({ on: true }));
 vi.mock("./settings", () => ({
 	hintsOn: () => hints.on,
 	musicOn: () => false,
+	botLevel: () => "easy",
 }));
 
 const rect = (left: number, top: number, width: number, height: number) =>

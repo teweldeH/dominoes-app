@@ -1,4 +1,4 @@
-import { chooseEasyMove } from "./bot";
+import { chooseCleverMove, chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
 import {
@@ -36,13 +36,14 @@ import {
 	type Game,
 	legalMoves,
 	newGame,
+	openEnds,
 	pass,
 	play,
 	type Rng,
 	type Seat,
 	type Tile,
 } from "./rules";
-import { hintsOn } from "./settings";
+import { type BotLevel, botLevel, hintsOn } from "./settings";
 import { playEffect, startMusic, stopMusic } from "./sound";
 import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
@@ -58,6 +59,8 @@ export interface AppOptions {
 	mode?: Mode;
 	/** The pass-and-play cover (a grown-up setting, off by default). */
 	cover?: boolean;
+	/** How Ezana plays this game (default: the grown-up setting). */
+	level?: BotLevel;
 }
 
 export type Mode = "bot" | "pass";
@@ -132,11 +135,12 @@ function character(
 	seat: Seat,
 	mode: Mode | null = "bot",
 	mood: Mood = "idle",
+	glasses = false,
 ): HTMLElement {
 	const kind = seat === CHILD ? "child" : mode === "pass" ? "child two" : "bot";
 	const node = el("div", `character art ${kind}`);
 	node.dataset.character = who;
-	node.innerHTML = drawCharacter(who, mood);
+	node.innerHTML = drawCharacter(who, mood, { glasses });
 	node.setAttribute("aria-hidden", "true");
 	return node;
 }
@@ -162,6 +166,10 @@ export function renderApp(
 	const childDelay = options.childDelayMs ?? 500;
 	const cover = options.cover ?? false;
 	let mode: Mode | null = options.mode ?? null;
+	// How Ezana plays this game; read again for each new game.
+	let level: BotLevel = options.level ?? botLevel();
+	// Numbers showing at an open end when the child had to draw.
+	let childDrewOn: number[] = [];
 	// Who opens the next pass-and-play game. In memory only, never saved.
 	let opening: Seat = CHILD;
 	// A supplied game is the first one dealt, once a mode is chosen.
@@ -202,7 +210,9 @@ export function renderApp(
 		forMode: Mode | null = mode,
 		mood?: Mood,
 	): HTMLElement {
-		return character(who(seat, forMode), seat, forMode, mood);
+		const id = who(seat, forMode);
+		const glasses = id === "ezana" && level === "clever";
+		return character(id, seat, forMode, mood, glasses);
 	}
 
 	function isHuman(seat: Seat): boolean {
@@ -230,6 +240,13 @@ export function renderApp(
 			(t) => !next.hands[placer].some((n) => n[0] === t[0] && n[1] === t[1]),
 		);
 		const handBefore = game.hands[placer].length;
+		if (
+			game.turn === CHILD &&
+			next.hands[CHILD].length > game.hands[CHILD].length
+		) {
+			const ends = openEnds(game.line);
+			if (ends) childDrewOn = [...childDrewOn, ...ends];
+		}
 		game = next;
 		selected = null;
 		hinted = false;
@@ -330,6 +347,8 @@ export function renderApp(
 		moving = false;
 		justPlayed = null;
 		hinted = false;
+		level = options.level ?? botLevel();
+		childDrewOn = [];
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
 		opener = game.turn;
@@ -349,8 +368,9 @@ export function renderApp(
 		timer = setTimeout(
 			() => {
 				if (moves.length > 0) {
-					const view = { line: game.line, hand: game.hands[BOT] };
-					const move = chooseEasyMove(view, rng);
+					const view = { line: game.line, hand: game.hands[BOT], childDrewOn };
+					const choose = level === "clever" ? chooseCleverMove : chooseEasyMove;
+					const move = choose(view, rng);
 					if (move) return commit(play(game, move));
 				}
 				commit(game.boneyard.length > 0 ? draw(game) : pass(game));

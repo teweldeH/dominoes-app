@@ -8,6 +8,13 @@ export function hintsOn(): boolean {
 	return true;
 }
 
+export type BotLevel = "easy" | "clever";
+
+/** Ezana plays: Easy (default) or Clever. Applies from the next game. */
+export function botLevel(): BotLevel {
+	return "easy";
+}
+
 /** Music (default on): the music-box loop. Effects stay on when it is off. */
 export function musicOn(): boolean {
 	return true;
