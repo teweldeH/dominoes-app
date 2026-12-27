@@ -275,6 +275,8 @@ out=$(ev_render)
 evidence_case "a missing image is noted" "No \`after.png\`" "$out"
 evidence_case "a page change without both images warns" "[!WARNING]" "$out"
 evidence_case "the warning names the page file" "> \`src/app.ts\`" "$out" "app.test.ts"
+printf 'src/a`<b>`.ts\n' >"$ev/changed"
+evidence_case "a backtick in a path can't break the code span" "> \`src/a'<b>'.ts\`" "$(ev_render)"
 
 ev_reset
 echo '<script>alert(1)</script>' >"$ev/in/before.png"

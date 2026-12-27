@@ -81,7 +81,8 @@ render() {
 	if [ -n "$visible" ] && { [ ! -f "$dir/before.png" ] || [ ! -f "$dir/after.png" ]; }; then
 		echo "> [!WARNING]"
 		echo "> No before and after screenshots, though this change touches what the page shows or does:"
-		while IFS= read -r f; do echo "> \`$f\`"; done <<<"$visible"
+		# Paths are agent-chosen: a backtick could break out of the code span.
+		sed "s/\`/'/g; s/^/> \`/; s/\$/\`/" <<<"$visible"
 		echo "> Check it in a browser before you mark it ready."
 		echo
 	elif [ -z "$visible" ] && [ ! -f "$dir/before.png" ] && [ ! -f "$dir/after.png" ]; then
