@@ -21,6 +21,11 @@ draft PR. An automated review (a required check) reads every push cold;
 when it fails an agent PR, a rework run fixes what it blocked on, at most twice.
 A human reviews and merges. See labels below.
 
+Before finishing, the implementer and rework agents look at their change in a
+real browser with [agent-browser](https://github.com/vercel-labs/agent-browser)
+against the dev server, and fix what they see (`.claude/skills/check-in-browser`).
+To do the same locally: `npm install -g agent-browser && agent-browser install`.
+
 Agents see only issue text a collaborator wrote or vetted: comments from people
 without write access are left out, and an issue edited after `ready-for-agent` was
 added goes back to a human. An agent's change that touches `.github/`, `.claude/`,
