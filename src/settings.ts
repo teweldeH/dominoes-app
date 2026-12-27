@@ -7,3 +7,8 @@
 export function hintsOn(): boolean {
 	return true;
 }
+
+/** Music (default on): the music-box loop. Effects stay on when it is off. */
+export function musicOn(): boolean {
+	return true;
+}

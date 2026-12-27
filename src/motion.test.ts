@@ -21,7 +21,10 @@ import {
 import { CHILD, type Game } from "./rules";
 
 const hints = vi.hoisted(() => ({ on: true }));
-vi.mock("./settings", () => ({ hintsOn: () => hints.on }));
+vi.mock("./settings", () => ({
+	hintsOn: () => hints.on,
+	musicOn: () => false,
+}));
 
 const rect = (left: number, top: number, width: number, height: number) =>
 	({
