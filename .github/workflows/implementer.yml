@@ -11,10 +11,17 @@
 # so steps are no boundary; jobs are.
 #
 #   claim    labels, dedupe, the issue's trusted text   GITHUB_TOKEN (issues)
-#   build    Claude edits code; the change as a patch   Claude token, read-only GITHUB_TOKEN
+#   build    Claude edits code; the change as a patch,  Claude token, read-only GITHUB_TOKEN
+#            and its evidence (screenshots, commands)
 #   verify   `bun run check` on the patch, from clean   read-only GITHUB_TOKEN
 #   publish  policy check, commit, push, open the PR    factory App key; runs no repo code
-#            (in rebuild mode: force-push over the PR)
+#            with the evidence (in rebuild mode: force-push over the PR)
+#
+# Evidence: the agent screenshots the screen the issue is about before it edits
+# and again when it is done. publish keeps only real PNGs, pushes them to the
+# orphan `factory-evidence` branch and shows them in the PR, with the commands
+# from the run's transcript (not the agent's report). A page change without
+# both screenshots gets a warning in the PR.
 name: Implementer
 
 on:
@@ -238,7 +245,15 @@ jobs:
           name: issue-context
           path: .agent
 
+      # Taken before the agent runs, so its code can't change the reader. The
+      # screenshot folder is outside the repo, so it never enters the patch.
+      - name: Prepare the evidence
+        run: |
+          cp .github/scripts/explore-commands.sh "$RUNNER_TEMP/"
+          mkdir -p "$RUNNER_TEMP/evidence"
+
       - name: Build the issue
+        id: build
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           # The browser may reach only the dev server.
@@ -256,6 +271,10 @@ jobs:
             Follow CLAUDE.md. Implement exactly what the issue asks, with tests.
             Work until `bun run check` passes.
             Before you finish, check any change to what the page shows or does in a browser, following .claude/skills/check-in-browser/SKILL.md (the dev server is already running), and fix what is wrong.
+            Evidence for the reviewer: if the issue changes what the page shows or does, screenshot the screen the issue is about twice, the same way both times.
+            - Before you edit any file: open the app, bring it to that screen, and run `agent-browser screenshot ${{ runner.temp }}/evidence/before.png`.
+            - When you are done and `bun run check` passes: the same screen again, `agent-browser screenshot ${{ runner.temp }}/evidence/after.png`.
+            Both go in the PR, so make the change visible in them. Save nothing else in that folder.
             Do not commit, push, or open pull requests: the workflow does that after you finish.
             Changes to .github/, .claude/, CLAUDE.md, package.json or bun.lock are refused and go to a human.
             If the issue is unclear or cannot be done, change nothing and explain why in your final message.
@@ -280,6 +299,32 @@ jobs:
         with:
           name: agent-patch
           path: ${{ runner.temp }}/patch/agent.patch
+          retention-days: 7
+
+      # Untrusted like the patch: publish checks the images before using them.
+      # Only regular files with the two expected names are taken.
+      - name: Save the evidence
+        env:
+          TRANSCRIPT: ${{ steps.build.outputs.execution_file }}
+        run: |
+          out="$RUNNER_TEMP/evidence-upload"
+          mkdir -p "$out"
+          for name in before after; do
+            f="$RUNNER_TEMP/evidence/$name.png"
+            if [ -f "$f" ] && [ ! -L "$f" ]; then cp "$f" "$out/"; fi
+          done
+          if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+            "$RUNNER_TEMP/explore-commands.sh" < "$TRANSCRIPT" > "$out/commands.json" \
+              || echo "::warning::Could not read the commands from the transcript."
+          else
+            echo "::warning::The run left no transcript."
+          fi
+          touch "$out/commands.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence
+          path: ${{ runner.temp }}/evidence-upload
           retention-days: 7
 
   # Brake: the automated checks, on a clean checkout with only the patch, so
@@ -327,13 +372,20 @@ jobs:
         with:
           name: agent-patch
           path: ${{ runner.temp }}/patch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: evidence
+          path: ${{ runner.temp }}/evidence-in
 
       - name: Apply the patch and check what it touches
         run: |
-          # Taken before the patch is applied, so the patch can't change it.
-          cp .github/scripts/check-agent-patch.sh "$RUNNER_TEMP/"
+          # Taken before the patch is applied, so the patch can't change them.
+          mkdir -p "$RUNNER_TEMP/trusted"
+          cp .github/scripts/{check-agent-patch,evidence,render-commands,push-evidence}.sh "$RUNNER_TEMP/trusted/"
+          cp "$RUNNER_TEMP/trusted/check-agent-patch.sh" "$RUNNER_TEMP/"
           git switch -C "$BRANCH"
           git apply --index "$RUNNER_TEMP/patch/agent.patch"
+          git diff --cached --name-only --no-renames HEAD > "$RUNNER_TEMP/changed.txt"
           if ! "$RUNNER_TEMP/check-agent-patch.sh" > "$RUNNER_TEMP/refused.txt"; then
             cat "$RUNNER_TEMP/refused.txt"
             {
@@ -363,6 +415,34 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
+      # Pushed by the App to the orphan `factory-evidence` branch (screenshots
+      # only, never merged; the ruleset covers only main), and linked by
+      # commit so the PR's images can't change later. A failure here costs
+      # the images, not the PR.
+      - name: Publish the evidence
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          t="$RUNNER_TEMP/trusted"
+          ev="$RUNNER_TEMP/evidence"
+          folder="issue-$ISSUE/$GITHUB_RUN_ID"
+          "$t/evidence.sh" pick "$RUNNER_TEMP/evidence-in" "$ev"
+          base=""
+          images=()
+          for f in "$ev/before.png" "$ev/after.png"; do
+            if [ -f "$f" ]; then images+=("$f"); fi
+          done
+          if [ "${#images[@]}" -gt 0 ]; then
+            if sha=$("$t/push-evidence.sh" "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "$folder" "${images[@]}"); then
+              base="https://raw.githubusercontent.com/$REPO/$sha/$folder"
+            else
+              echo "::warning::Could not push the screenshots."
+            fi
+          fi
+          "$t/evidence.sh" render "$ev" "$RUNNER_TEMP/evidence-in/commands.json" "$RUNNER_TEMP/changed.txt" "$base" > "$RUNNER_TEMP/evidence.md" \
+            || echo "The evidence could not be rendered: see the \`evidence\` artifact of $RUN_URL." > "$RUNNER_TEMP/evidence.md"
+          cat "$RUNNER_TEMP/evidence.md"
+
       - name: Open draft PR
         if: env.REBUILD != 'true'
         env:
@@ -376,9 +456,12 @@ jobs:
           git config --local --unset-all http.https://github.com/.extraheader || true
           git push --force "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
           # Opened by the App (not GITHUB_TOKEN), so CI runs on it.
+          {
+            printf 'Closes #%s\n\nBuilt by the implementer run: %s\n\nCI runs on this PR; mark it ready for review when it looks right.\n\n' "$ISSUE" "$RUN_URL"
+            cat "$RUNNER_TEMP/evidence.md"
+          } > "$RUNNER_TEMP/body.md"
           pr=$(GH_TOKEN="$APP_TOKEN" gh pr create -R "$REPO" --draft --head "$BRANCH" \
-            --title "$ISSUE_TITLE" \
-            --body "$(printf 'Closes #%s\n\nBuilt by the implementer run: %s\n\nCI runs on this PR; mark it ready for review when it looks right.' "$ISSUE" "$RUN_URL")")
+            --title "$ISSUE_TITLE" --body-file "$RUNNER_TEMP/body.md")
           gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress
           gh issue comment "$ISSUE" -R "$REPO" --body "Draft PR opened: $pr"
 
@@ -400,7 +483,12 @@ jobs:
           if [ "$(GH_TOKEN="$APP_TOKEN" gh pr view "$PR" -R "$REPO" --json isDraft --jq .isDraft)" = false ]; then
             GH_TOKEN="$APP_TOKEN" gh pr ready "$PR" -R "$REPO" --undo
           fi
-          GH_TOKEN="$APP_TOKEN" gh pr comment "$PR" -R "$REPO" --body "Rebuilt from \`main\` (${GITHUB_SHA::7}) by $RUN_URL, and back to draft. The diff before the rebuild was ${PR_HEAD::7}. The factory won't rebuild this PR again."
+          {
+            echo "Rebuilt from \`main\` (${GITHUB_SHA::7}) by $RUN_URL, and back to draft. The diff before the rebuild was ${PR_HEAD::7}. The factory won't rebuild this PR again."
+            echo
+            cat "$RUNNER_TEMP/evidence.md"
+          } > "$RUNNER_TEMP/comment.md"
+          GH_TOKEN="$APP_TOKEN" gh pr comment "$PR" -R "$REPO" --body-file "$RUNNER_TEMP/comment.md"
 
   # Human re-entry: any failure or cancel after the claim hands the issue
   # back (in rebuild mode, the PR). Never retries.

@@ -233,6 +233,104 @@ commands_case "no Bash calls is an empty list" 0 '[{"type": "assistant", "messag
 commands_case "not a transcript is an error" 2 '{"type": "result"}' "not a Claude Code transcript"
 commands_case "not JSON is an error" 2 'nope' "not a Claude Code transcript"
 
+# --- evidence.sh --------------------------------------------------------------
+
+ev="$work/evidence"
+png() { printf '\x89PNG\r\n\x1a\n%s' "$2" >"$1"; }
+ev_reset() {
+	rm -rf "$ev" && mkdir -p "$ev/in"
+	printf '[{"command":"bun run check","error":false}]' >"$ev/commands.json"
+	printf 'src/app.ts\nsrc/app.test.ts\n' >"$ev/changed"
+}
+ev_render() { "$here/evidence.sh" render "$ev/out" "$ev/commands.json" "$ev/changed" "${1-https://img.example/abc/issue-1/2}"; }
+# evidence_case <name> <expected substring> <output> [unexpected substring]
+evidence_case() {
+	if [[ "$3" == *"$2"* ]] && { [ -z "${4:-}" ] || [[ "$3" != *"$4"* ]]; }; then
+		pass "evidence: $1"
+	else
+		fail "evidence: $1 (output: $3)"
+	fi
+}
+
+ev_reset
+png "$ev/in/before.png" a
+png "$ev/in/after.png" b
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+out=$(ev_render)
+evidence_case "both images are shown side by side" '<img src="https://img.example/abc/issue-1/2/before.png"' "$out"
+evidence_case "the after image is shown" 'issue-1/2/after.png' "$out" "WARNING"
+evidence_case "the check result is stated" 'bun run check` passed on a clean checkout' "$out"
+evidence_case "commands come from the transcript" '$ bun run check' "$out"
+
+ev_reset
+png "$ev/in/before.png" same
+png "$ev/in/after.png" same
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+evidence_case "identical images are called out" "identical" "$(ev_render)"
+
+ev_reset
+png "$ev/in/before.png" a
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+out=$(ev_render)
+evidence_case "a missing image is noted" "No \`after.png\`" "$out"
+evidence_case "a page change without both images warns" "[!WARNING]" "$out"
+evidence_case "the warning names the page file" "> \`src/app.ts\`" "$out" "app.test.ts"
+
+ev_reset
+echo '<script>alert(1)</script>' >"$ev/in/before.png"
+head -c $((2 * 1024 * 1024 + 1)) /dev/zero >"$ev/in/after.png"
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+out=$(ev_render)
+evidence_case "a file that is not a PNG is dropped" "\`before.png\` was dropped: not a PNG" "$out" "<img"
+evidence_case "a file over the cap is dropped" "\`after.png\` was dropped: larger than 2 MiB" "$out"
+[ ! -e "$ev/out/before.png" ] && [ ! -e "$ev/out/after.png" ] && pass "evidence: dropped files are not copied" || fail "evidence: dropped files are not copied"
+
+ev_reset
+png "$work/real.png" a
+ln -s "$work/real.png" "$ev/in/before.png"
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+evidence_case "a symlink is dropped" "\`before.png\` was dropped: not a regular file" "$(ev_render)"
+
+ev_reset
+printf 'README.md\nsrc/rules.test.ts\n' >"$ev/changed"
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+out=$(ev_render)
+evidence_case "no page change needs no screenshots" "touches no page code" "$out" "WARNING"
+
+ev_reset
+png "$ev/in/before.png" a
+png "$ev/in/after.png" b
+"$here/evidence.sh" pick "$ev/in" "$ev/out"
+evidence_case "unpublished images point at the artifact" "could not be published" "$(ev_render "")" "<img"
+
+# --- push-evidence.sh ---------------------------------------------------------
+
+remote="$work/evidence-remote.git"
+git init -q --bare "$remote"
+png "$work/before.png" a
+png "$work/after.png" b
+sha1=$("$here/push-evidence.sh" "$remote" issue-1/100 "$work/before.png" "$work/after.png")
+if [ "$(git -C "$remote" rev-parse factory-evidence)" = "$sha1" ] &&
+	[ "$(git -C "$remote" ls-tree -r --name-only "$sha1" | tr '\n' ' ')" = "README.md issue-1/100/after.png issue-1/100/before.png " ] &&
+	[ "$(git -C "$remote" rev-list --count "$sha1")" = 1 ]; then
+	pass "push: the first push makes the orphan branch"
+else
+	fail "push: the first push makes the orphan branch ($(git -C "$remote" ls-tree -r --name-only factory-evidence | tr '\n' ' '))"
+fi
+sha2=$("$here/push-evidence.sh" "$remote" issue-2/101 "$work/after.png")
+if [ "$(git -C "$remote" rev-parse "$sha2^")" = "$sha1" ] &&
+	git -C "$remote" cat-file -e "$sha2:issue-1/100/before.png" &&
+	git -C "$remote" cat-file -e "$sha2:issue-2/101/after.png"; then
+	pass "push: a later push keeps the earlier folders"
+else
+	fail "push: a later push keeps the earlier folders"
+fi
+if "$here/push-evidence.sh" "$work/nowhere.git" issue-3/1 "$work/after.png" >/dev/null 2>&1; then
+	fail "push: an unreachable remote fails"
+else
+	pass "push: an unreachable remote fails"
+fi
+
 # --- pick-stranded-issue.sh --------------------------------------------------
 
 # pick_case <name> <expected exit> <runs JSON> <issues JSON> <expected stdout> [<rebuilds JSON>]

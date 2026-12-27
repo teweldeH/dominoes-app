@@ -61,34 +61,7 @@ echo "This is triage advice from an agent that read the issue and the code. A hu
 echo
 jq -r '.summary // ""' <<<"$triage"
 echo
-# Commands are agent-written text: shown in a fence, with backtick runs that
-# could close it broken up, and long lists or commands cut short.
-max_commands=20
-max_length=200
-if commands=$(jq -ce 'select(type == "array" and all(.[]; (.command | type == "string") and (.error | type == "boolean")))' "$commands_file" 2>/dev/null); then
-	count=$(jq 'length' <<<"$commands")
-	if [ "$count" -eq 0 ]; then
-		echo "**Code run during triage:** none."
-	else
-		echo "**Code run during triage** (from the run's transcript, not the agent's report):"
-		echo
-		echo '```text'
-		# A run of three or more backticks could close the fence: break it up.
-		jq -r --argjson n "$max_commands" --argjson len "$max_length" '
-			.[:$n][]
-			| (.command | gsub("\n"; " ⏎ ") | gsub("`(?=``)"; "` ")) as $c
-			| (if ($c | length) > $len then $c[:$len] + "…" else $c end)
-			  + (if .error then "   [error]" else "" end)
-			| "$ " + .' <<<"$commands"
-		echo '```'
-		if [ "$count" -gt "$max_commands" ]; then
-			echo
-			echo "…and $((count - max_commands)) more. See the run."
-		fi
-	fi
-else
-	echo "**Code run during triage:** unknown (no transcript)."
-fi
+"$(dirname "$0")/render-commands.sh" "Code run during triage" "$commands_file"
 echo
 echo "### Evidence"
 jq -r '.evidence[] | "- \(.)"' <<<"$triage"
