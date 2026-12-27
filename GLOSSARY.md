@@ -16,7 +16,11 @@
 
 **Blocked game**: a game in which the boneyard is empty and neither player can play. The player holding fewer tiles wins; equal counts mean both win.
 
-**Character**: the figure a player picks to stand for them in a game (a unicorn, a princess and so on). The bot has a character too.
+**Character**: the figure a player picks to stand for them in a game: Twinkle the unicorn, Rosie the princess, Coral the mermaid or Bramble the dragon. Two players never share a character in one game. The bot's character is always Hazel the owl.
+
+**Mood**: what a character is showing at a moment of play: idle, your-turn, nice-move, thinking (Hazel only), cheer or good-sport.
+
+**The garden**: the enchanted garden the game is played in, where the hearts, stars, moons, leaves, gems and flowers of the pips grow.
 
 **Bot**: the computer opponent.
 
