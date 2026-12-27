@@ -115,12 +115,27 @@ describe("placing a tile", () => {
 	});
 
 	it("ignores taps while a tile is moving, then listens again", () => {
-		start();
+		const g = game();
+		g.hands[CHILD] = [
+			[2, 3],
+			[3, 6],
+		];
+		stop = renderApp(root, {
+			mode: "bot",
+			initial: g,
+			rng: () => 0,
+			botDelayMs: 100,
+			childDelayMs: 50,
+		});
 		tap('[data-tile="2-3"]');
-		tap('[data-tile="5-6"]');
+		// Ezana has no move and passes, so it is the child's turn mid-glide.
+		vi.advanceTimersByTime(100);
+		expect(root.querySelectorAll(".line-tile")).toHaveLength(2);
+		tap('[data-tile="3-6"]');
 		expect(root.querySelectorAll(".line-tile")).toHaveLength(2);
 		vi.advanceTimersByTime(PLACE_MS);
-		expect(root.querySelector('[data-tile="5-6"]')).not.toBeNull();
+		tap('[data-tile="3-6"]');
+		expect(root.querySelectorAll(".line-tile")).toHaveLength(3);
 	});
 
 	it("with reduced motion nothing travels: a fade and a glow, no ring", () => {
