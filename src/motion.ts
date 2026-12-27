@@ -18,6 +18,17 @@ export const SHAKE_MS = 220;
 /** An open end's ring grows in (style.css uses the same), then keeps its slow pulse. */
 export const END_GROW_MS = 180;
 
+/** Ezana thinks (head tilts, three dots fade in turn), then she plays. */
+export const THINK_MS = 900;
+/** A whole move against Ezana: she thinks, then the tile travels. About this long. */
+export const BOT_MOVE_MS = 1200;
+/** The seat whose turn it is breathes in a slow swell, looping. */
+export const BREATHE_MS = 1800;
+/** A child who does nothing this long sees the playable tiles pulse. */
+export const HINT_AFTER_MS = 8000;
+/** Each playable tile swells once. */
+export const HINT_MS = 600;
+
 /** How long until the last of `count` drawn tiles has landed. */
 export function drawTotalMs(count: number, reduced: boolean): number {
 	const each = reduced ? REDUCED_FADE_MS : DRAW_MS;
@@ -183,6 +194,39 @@ export function shake(node: HTMLElement, reduced: boolean): void {
 			{ transform: "translateX(0)" },
 		],
 		SHAKE_MS,
+		"ease-in-out",
+	);
+}
+
+/**
+ * The 8-second hint: a playable tile swells once. With reduced motion it
+ * glows instead, so the hint never rests on movement alone.
+ */
+export function hintPulse(node: HTMLElement, reduced: boolean): void {
+	if (reduced) {
+		run(
+			node,
+			[
+				{ boxShadow: "0 0 0 3px #ffb800, 0 0 14px 4px #ffb800" },
+				{
+					boxShadow: "0 0 0 5px #ffb800, 0 0 30px 12px #ffb800",
+					offset: 0.5,
+				},
+				{ boxShadow: "0 0 0 3px #ffb800, 0 0 14px 4px #ffb800" },
+			],
+			HINT_MS,
+			"ease-in-out",
+		);
+		return;
+	}
+	run(
+		node,
+		[
+			{ transform: "scale(1)" },
+			{ transform: "scale(1.18)", offset: 0.5 },
+			{ transform: "scale(1)" },
+		],
+		HINT_MS,
 		"ease-in-out",
 	);
 }

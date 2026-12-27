@@ -97,10 +97,15 @@ function extras(mood: Mood): string {
 				star(94, 44, 4, "#7bd88f")
 			);
 		case "thinking":
+			// A bubble with three dots that fade in turn (style.css).
 			return (
-				`<circle cx="80" cy="30" r="2.5" fill="#a98bf0"/>` +
-				`<circle cx="86" cy="20" r="3.5" fill="#5cc8f2"/>` +
-				`<circle cx="92" cy="8" r="5" fill="#ff6f91"/>`
+				`<rect class="think-bubble" x="66" y="2" width="32" height="18" rx="9" fill="#fff" stroke="${INK}" stroke-width="2"/>` +
+				[74, 82, 90]
+					.map(
+						(x, i) =>
+							`<circle class="think-dot" style="--i:${i}" cx="${x}" cy="11" r="2.4" fill="${INK}"/>`,
+					)
+					.join("")
 			);
 		case "good-sport":
 			return `<ellipse cx="30" cy="63" rx="6" ry="3.5" fill="#ffb3c7"/><ellipse cx="70" cy="63" rx="6" ry="3.5" fill="#ffb3c7"/>`;
@@ -163,7 +168,7 @@ function face(skin: string, mood: Mood): string {
 function pose(mood: Mood, body: string): string {
 	const tilt = mood === "good-sport" ? ' transform="rotate(-5 50 70)"' : "";
 	const lift = mood === "your-turn" ? ' transform="translate(0 -2)"' : "";
-	return `${extras(mood)}<g${tilt}${lift}>${body}</g>`;
+	return `${extras(mood)}<g class="pose"${tilt}${lift}>${body}</g>`;
 }
 
 function blobs(points: number[][], fill: string): string {

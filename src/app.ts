@@ -4,11 +4,14 @@ import { layoutLine } from "./layout";
 import {
 	drawFrom,
 	drawTotalMs,
+	HINT_AFTER_MS,
+	hintPulse,
 	PLACE_MS,
 	placeFrom,
 	prefersReducedMotion,
 	shake,
 	slideFrom,
+	THINK_MS,
 } from "./motion";
 import {
 	BOT,
@@ -25,6 +28,7 @@ import {
 	type Seat,
 	type Tile,
 } from "./rules";
+import { hintsOn } from "./settings";
 import { renderTileFace, SYMBOLS, symbolColor } from "./tiles";
 
 export interface AppOptions {
@@ -134,7 +138,7 @@ export function renderApp(
 	options: AppOptions = {},
 ): () => void {
 	const rng = options.rng ?? Math.random;
-	const botDelay = options.botDelayMs ?? 900;
+	const botDelay = options.botDelayMs ?? THINK_MS;
 	const childDelay = options.childDelayMs ?? 500;
 	const cover = options.cover ?? false;
 	let mode: Mode | null = options.mode ?? null;
@@ -156,6 +160,9 @@ export function renderApp(
 	// A placed tile is on its way; taps wait until it lands.
 	let moving = false;
 	let movingTimer: ReturnType<typeof setTimeout> | undefined;
+	// The 8-second hint: one pulse per turn.
+	let hintTimer: ReturnType<typeof setTimeout> | undefined;
+	let hinted = false;
 
 	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
 	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
@@ -197,6 +204,7 @@ export function renderApp(
 		const handBefore = game.hands[placer].length;
 		game = next;
 		selected = null;
+		hinted = false;
 		clearTimeout(moodTimer);
 		justPlayed = placed ? placer : null;
 		if (placed) {
@@ -288,6 +296,7 @@ export function renderApp(
 		clearTimeout(movingTimer);
 		moving = false;
 		justPlayed = null;
+		hinted = false;
 		game = firstGame ?? newGame(rng, mode === "pass" ? opening : CHILD);
 		firstGame = undefined;
 		covered = cover && mode === "pass";
@@ -314,6 +323,20 @@ export function renderApp(
 			},
 			isHuman(seat) ? childDelay : botDelay,
 		);
+	}
+
+	/** After about 8 quiet seconds, each playable tile swells once this turn. */
+	function armHint(): void {
+		clearTimeout(hintTimer);
+		if (!hintsOn() || hinted || !childCanTap()) return;
+		hintTimer = setTimeout(() => {
+			if (!childCanTap()) return;
+			const tiles = root.querySelectorAll<HTMLElement>(".hand-tile.playable");
+			if (tiles.length === 0) return;
+			hinted = true;
+			const reduced = prefersReducedMotion();
+			for (const node of tiles) hintPulse(node, reduced);
+		}, HINT_AFTER_MS);
 	}
 
 	function renderHand(seat: Seat, width: number): HTMLElement {
@@ -509,6 +532,7 @@ export function renderApp(
 		if (covered && !game.outcome) table.append(renderCover());
 		root.replaceChildren(table);
 		renderLine(band);
+		armHint();
 	}
 
 	function onClick(event: Event): void {
@@ -596,6 +620,7 @@ export function renderApp(
 		clearTimeout(timer);
 		clearTimeout(moodTimer);
 		clearTimeout(movingTimer);
+		clearTimeout(hintTimer);
 		root.removeEventListener("click", onClick);
 		window.removeEventListener("resize", onResize);
 	};
