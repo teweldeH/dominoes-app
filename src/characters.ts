@@ -10,9 +10,9 @@ export const MOODS: readonly Mood[] = [
 ];
 
 /** A character's id is its Latin name. The others join in later issues. */
-export type CharacterId = "kokob";
+export type CharacterId = "kokob" | "saba" | "lula";
 
-export const CHARACTER_IDS: readonly CharacterId[] = ["kokob"];
+export const CHARACTER_IDS: readonly CharacterId[] = ["kokob", "saba", "lula"];
 
 type Art = (mood: Mood) => string;
 
@@ -121,7 +121,86 @@ const kokob: Art = (mood) => {
 	);
 };
 
-const ART: Record<CharacterId, Art> = { kokob };
+const SILVER = "#dfe5ee";
+const SILVER_EDGE = "#9aa6ba";
+
+/** The face the people of the cast share: same size and features as Kokob. */
+function face(skin: string, mood: Mood): string {
+	return (
+		`<path d="M28 44Q50 30 72 44L76 62Q76 88 50 90Q24 88 24 62Z" fill="${skin}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		eyes(mood) +
+		`<circle cx="45" cy="74" r="1.6" fill="${INK}" opacity=".5"/><circle cx="55" cy="74" r="1.6" fill="${INK}" opacity=".5"/>` +
+		mouth(mood)
+	);
+}
+
+function pose(mood: Mood, body: string): string {
+	const tilt = mood === "good-sport" ? ' transform="rotate(-5 50 70)"' : "";
+	const lift = mood === "your-turn" ? ' transform="translate(0 -2)"' : "";
+	return `${extras(mood)}<g${tilt}${lift}>${body}</g>`;
+}
+
+function blobs(points: number[][], fill: string): string {
+	return points
+		.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="${fill}"/>`)
+		.join("");
+}
+
+const saba: Art = (mood) => {
+	const skin = "#b87850";
+	const hair = "#4a2f5e";
+	const curls = blobs(
+		[
+			[20, 46],
+			[17, 60],
+			[21, 74],
+			[80, 46],
+			[83, 60],
+			[79, 74],
+			[28, 34],
+			[72, 34],
+		],
+		hair,
+	);
+	const top = `<path d="M24 50Q22 22 50 20Q78 22 76 50Q70 36 50 34Q30 36 24 50Z" fill="${hair}"/>`;
+	// Silver crown with pink gems.
+	const crown =
+		`<path d="M32 30L34 10L42 20L50 6L58 20L66 10L68 30Q50 36 32 30Z" fill="${SILVER}" stroke="${SILVER_EDGE}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		`<circle cx="50" cy="24" r="3.5" fill="#ff6f91" stroke="${INK}" stroke-width="1.2"/>` +
+		`<circle cx="39" cy="27" r="2.4" fill="#ffb3c7"/><circle cx="61" cy="27" r="2.4" fill="#ffb3c7"/>` +
+		`<circle cx="34" cy="10" r="2.5" fill="#ff6f91"/><circle cx="66" cy="10" r="2.5" fill="#ff6f91"/><circle cx="50" cy="6" r="2.5" fill="#ff6f91"/>`;
+	return pose(mood, curls + top + face(skin, mood) + crown);
+};
+
+const lula: Art = (mood) => {
+	const skin = "#d29a76";
+	const hair = "#3fc1b0";
+	const waves = blobs(
+		[
+			[18, 44],
+			[15, 58],
+			[19, 72],
+			[23, 84],
+			[82, 44],
+			[85, 58],
+			[81, 72],
+			[77, 84],
+		],
+		hair,
+	);
+	const top = `<path d="M24 52Q22 24 50 22Q78 24 76 52Q68 38 50 36Q32 38 24 52Z" fill="${hair}"/>`;
+	// A seashell and a pearl in her hair, fins for ears.
+	const shell =
+		`<path d="M36 26Q50 6 64 26Z" fill="#ffb3c7" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>` +
+		`<path d="M50 24L50 12M43 24L40 15M57 24L60 15" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>` +
+		`<circle cx="50" cy="29" r="3.5" fill="${PEARL}" stroke="${INK}" stroke-width="1.5"/>`;
+	const fins =
+		`<path d="M25 56L10 50L14 64L25 66Z" fill="#5cc8f2" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
+		`<path d="M75 56L90 50L86 64L75 66Z" fill="#5cc8f2" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>`;
+	return pose(mood, waves + fins + top + face(skin, mood) + shell);
+};
+
+const ART: Record<CharacterId, Art> = { kokob, saba, lula };
 
 /** A character drawn in a mood, as the markup of one SVG (no text in it). */
 export function drawCharacter(id: CharacterId, mood: Mood): string {
