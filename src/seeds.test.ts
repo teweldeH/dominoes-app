@@ -77,7 +77,7 @@ afterEach(() => {
 describe("seeds after a game", () => {
 	it("draws three things from the meadow's things, repeats allowed", () => {
 		expect(drawOffer(() => 0)).toEqual(Array(3).fill("flower-red"));
-		expect(drawOffer(() => 0.999)).toEqual(Array(3).fill("ladybird-blue"));
+		expect(drawOffer(() => 0.999)).toEqual(Array(3).fill("cameo-ezana"));
 	});
 
 	it("offers three things face up; the pick is planted and the meadow shows it", () => {

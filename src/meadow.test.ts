@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renderApp } from "./app";
-import { loadMeadow, plant, THINGS } from "./meadow";
+import { loadMeadow, plant, renderOffer, THINGS } from "./meadow";
 
 let root: HTMLElement;
 let stop: (() => void) | undefined;
@@ -55,6 +55,30 @@ describe("the meadow", () => {
 			expect(thing.svg).toMatch(/^<svg viewBox="0 0 64 96"/);
 			expect(thing.svg).not.toMatch(/NaN|undefined/);
 		}
+	});
+
+	it("adds a pond and a cameo of each character, about 24 things in all", () => {
+		const ids = THINGS.map((t) => t.id);
+		expect(ids).toContain("pond");
+		for (const who of ["kokob", "saba", "lula", "hawi", "ezana"]) {
+			expect(ids).toContain(`cameo-${who}`);
+			const art = THINGS.find((t) => t.id === `cameo-${who}`)?.svg ?? "";
+			expect(art).toMatch(/^<svg viewBox="0 0 64 96"/);
+			expect(art).toContain(`data-character="${who}"`);
+		}
+		expect(THINGS.length).toBeGreaterThanOrEqual(22);
+		expect(THINGS.length).toBeLessThanOrEqual(26);
+		expect(new Set(THINGS.map((t) => t.svg)).size).toBe(THINGS.length);
+	});
+
+	it("offers and grows the pond and cameos", () => {
+		plant("pond");
+		plant("cameo-hawi");
+		stop = renderApp(root);
+		expect(things()).toEqual(["pond", "cameo-hawi"]);
+		expect(
+			renderOffer(["pond", "cameo-saba", "cameo-ezana"]).children,
+		).toHaveLength(3);
 	});
 
 	it("grows the new things like flowers", () => {
