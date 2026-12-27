@@ -49,7 +49,8 @@ export function renderApp(root: HTMLElement): void {
 	grid.append(...tiles.map(renderTile));
 	const count = document.createElement("p");
 	count.className = "tile-count";
-	count.textContent = `${tiles.length} tiles`;
+	const doubles = tiles.filter(([a, b]) => a === b).length;
+	count.textContent = `${tiles.length} tiles, ${doubles} doubles`;
 	const footer = document.createElement("footer");
 	const link = document.createElement("a");
 	link.href = "https://github.com/teweldeH/dominoes-app";
