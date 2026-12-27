@@ -35,8 +35,14 @@ export function renderApp(root: HTMLElement): void {
 	const heading = document.createElement("h1");
 	heading.textContent = "Dominoes";
 	const intro = document.createElement("p");
-	intro.textContent =
-		"Built by a software factory. File an issue to add a feature.";
+	const issueLink = document.createElement("a");
+	issueLink.href = "https://github.com/teweldeH/dominoes-app/issues/new";
+	issueLink.textContent = "File an issue";
+	intro.append(
+		"Built by a software factory. ",
+		issueLink,
+		" to add a feature.",
+	);
 	const grid = document.createElement("ul");
 	grid.className = "tile-grid";
 	const tiles = generateTiles();

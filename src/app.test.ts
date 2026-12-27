@@ -32,6 +32,20 @@ describe("renderApp", () => {
 		);
 	});
 
+	it("links 'File an issue' in the intro to the new issue page", () => {
+		const root = document.createElement("div");
+		renderApp(root);
+		const intro = root.querySelector("p");
+		const link = intro?.querySelector("a");
+		expect(link?.textContent).toBe("File an issue");
+		expect(link?.getAttribute("href")).toBe(
+			"https://github.com/teweldeH/dominoes-app/issues/new",
+		);
+		expect(intro?.textContent).toBe(
+			"Built by a software factory. File an issue to add a feature.",
+		);
+	});
+
 	it("ends with a footer linking to the source repository", () => {
 		const root = document.createElement("div");
 		renderApp(root);
