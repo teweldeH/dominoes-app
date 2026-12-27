@@ -30,6 +30,8 @@ function startPass(options: { cover?: boolean; initial?: Game } = {}): void {
 		childDelayMs: 50,
 	});
 	click("[data-mode=pass]");
+	click("[data-action=go]");
+	click("[data-action=go]");
 }
 
 const lineTiles = () =>
@@ -47,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	localStorage.clear();
 	stop?.();
 	root.remove();
 	vi.useRealTimers();
@@ -69,6 +72,7 @@ describe("the start screen", () => {
 	it("starts a game against Ezana", () => {
 		stop = renderApp(root);
 		click("[data-mode=bot]");
+		click("[data-action=go]");
 		expect(root.querySelectorAll(".seat.right .back")).toHaveLength(7);
 		expect(litSeat()).toBe(String(CHILD));
 	});

@@ -1,5 +1,5 @@
 import { chooseEasyMove } from "./bot";
-import { drawCharacter, type Mood } from "./characters";
+import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
 import {
 	BOT,
@@ -63,21 +63,49 @@ const AGAIN_SVG =
 const CROWN_SVG =
 	'<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28L2 8L14 16L24 2L34 16L46 8L44 28Z" fill="#fffaf0"/></svg>';
 
-/**
- * A seat's character. Given a mood, the first seat is Kokob; every other seat
- * keeps a plain placeholder circle until the other characters arrive.
- */
+const PICKABLE: readonly CharacterId[] = ["kokob", "saba", "lula", "hawi"];
+const PICKS_KEY = "dominoes.picks";
+const GO_SVG =
+	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6L42 24L14 42Z" fill="currentColor"/></svg>';
+
+function isPickable(value: unknown): value is CharacterId {
+	return PICKABLE.includes(value as CharacterId);
+}
+
+/** Last time's picks for the left and right seat, from local storage. */
+function loadPicks(): [CharacterId, CharacterId] {
+	let saved: unknown;
+	try {
+		saved = JSON.parse(localStorage.getItem(PICKS_KEY) ?? "null");
+	} catch {
+		saved = null;
+	}
+	const [first, second] = Array.isArray(saved) ? saved : [];
+	const left = isPickable(first) ? first : "kokob";
+	const fallback = left === "saba" ? "kokob" : "saba";
+	const right = isPickable(second) && second !== left ? second : fallback;
+	return [left, right];
+}
+
+function savePicks(picks: readonly CharacterId[]): void {
+	try {
+		localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
+	} catch {
+		// Storage may be full or blocked; the game still plays.
+	}
+}
+
+/** A seat's character, drawn in a mood (idle when none is given). */
 function character(
+	who: CharacterId,
 	seat: Seat,
 	mode: Mode | null = "bot",
-	mood?: Mood,
+	mood: Mood = "idle",
 ): HTMLElement {
 	const kind = seat === CHILD ? "child" : mode === "pass" ? "child two" : "bot";
-	const node = el("div", `character ${kind}`);
-	if (mood && (seat === CHILD || kind === "bot")) {
-		node.classList.add("art");
-		node.innerHTML = drawCharacter(seat === CHILD ? "kokob" : "ezana", mood);
-	}
+	const node = el("div", `character art ${kind}`);
+	node.dataset.character = who;
+	node.innerHTML = drawCharacter(who, mood);
 	node.setAttribute("aria-hidden", "true");
 	return node;
 }
@@ -102,12 +130,29 @@ export function renderApp(
 	// A supplied game is the first one dealt, once a mode is chosen.
 	let firstGame = mode === null ? options.initial : undefined;
 	let game: Game = options.initial ?? newGame(rng);
+	// The characters picked for the left and right seat (right: pass-and-play).
+	const picks = loadPicks();
+	// While choosing characters: 0 for the left seat, 1 for the right.
+	let pickStep: 0 | 1 | null = null;
 	let covered = cover && mode === "pass";
 	let selected: number | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	// The seat that just placed a tile, for a moment.
 	let justPlayed: Seat | null = null;
 	let moodTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Who sits in a seat: Ezana against the bot, else the seat's pick. */
+	function who(seat: Seat, forMode: Mode | null = mode): CharacterId {
+		return seat === BOT && forMode !== "pass" ? "ezana" : picks[seat];
+	}
+
+	function figure(
+		seat: Seat,
+		forMode: Mode | null = mode,
+		mood?: Mood,
+	): HTMLElement {
+		return character(who(seat, forMode), seat, forMode, mood);
+	}
 
 	function isHuman(seat: Seat): boolean {
 		return seat === CHILD || mode === "pass";
@@ -164,7 +209,7 @@ export function renderApp(
 	/** Take the next automatic action, if the player on turn has one. */
 	function step(): void {
 		clearTimeout(timer);
-		if (game.outcome || covered || mode === null) return;
+		if (game.outcome || covered || mode === null || pickStep !== null) return;
 		const seat = game.turn;
 		const moves = legalMoves(game);
 		if (moves.length > 0 && isHuman(seat)) return; // the child's choice
@@ -214,7 +259,7 @@ export function renderApp(
 		const node = el("div", `seat ${seat === CHILD ? "left" : "right"}`);
 		node.dataset.seat = String(seat);
 		if (game.turn === seat && !game.outcome) node.classList.add("lit");
-		node.append(character(seat, mode, seatMood(seat)), renderHand(seat, width));
+		node.append(figure(seat, mode, seatMood(seat)), renderHand(seat, width));
 		return node;
 	}
 
@@ -267,14 +312,14 @@ export function renderApp(
 		for (const seat of outcome.winners) {
 			const winner = el("div", "winner");
 			winner.dataset.winner = String(seat);
-			winner.append(character(seat, mode, "cheer"), icon(CROWN_SVG));
+			winner.append(figure(seat, mode, "cheer"), icon(CROWN_SVG));
 			winners.append(winner);
 		}
 		for (const seat of [CHILD, BOT]) {
 			if (outcome.winners.includes(seat) || !isHuman(seat)) continue;
 			const loser = el("div", "loser");
 			loser.dataset.loser = String(seat);
-			loser.append(character(seat, mode, "good-sport"));
+			loser.append(figure(seat, mode, "good-sport"));
 			winners.append(loser);
 		}
 		const again = el("button", "again");
@@ -297,9 +342,32 @@ export function renderApp(
 			button.type = "button";
 			button.dataset.mode = choice;
 			button.setAttribute("aria-label", choice);
-			for (const face of faces) button.append(character(face, choice));
+			for (const face of faces) button.append(figure(face, choice));
 			screen.append(button);
 		}
+		return screen;
+	}
+
+	function renderPick(step: 0 | 1): HTMLElement {
+		const screen = el("div", "pick");
+		const taken = step === 1 ? picks[CHILD] : null;
+		const row = el("div", "choices");
+		for (const id of PICKABLE) {
+			const button = el("button", "choice");
+			button.type = "button";
+			button.dataset.pick = id;
+			button.setAttribute("aria-label", id);
+			button.disabled = id === taken;
+			button.classList.toggle("selected", picks[step] === id);
+			button.append(character(id, step === 0 ? CHILD : BOT, "pass"));
+			row.append(button);
+		}
+		const go = el("button", "go");
+		go.type = "button";
+		go.dataset.action = "go";
+		go.setAttribute("aria-label", "Play");
+		go.append(icon(GO_SVG));
+		screen.append(row, go);
 		return screen;
 	}
 
@@ -308,13 +376,17 @@ export function renderApp(
 		card.type = "button";
 		card.dataset.action = "reveal";
 		card.setAttribute("aria-label", "Show hand");
-		card.append(character(game.turn, mode));
+		card.append(figure(game.turn, mode));
 		return card;
 	}
 
 	function render(): void {
 		if (mode === null) {
 			root.replaceChildren(renderStart());
+			return;
+		}
+		if (pickStep !== null) {
+			root.replaceChildren(renderPick(pickStep));
 			return;
 		}
 		const table = el("div", "table");
@@ -343,10 +415,32 @@ export function renderApp(
 		if (pick && mode === null) {
 			mode = pick.dataset.mode === "pass" ? "pass" : "bot";
 			opening = CHILD;
-			startGame();
+			pickStep = 0;
+			render();
 			return;
 		}
 		if (mode === null) return;
+		if (pickStep !== null) {
+			const choice = target.closest<HTMLButtonElement>("[data-pick]");
+			const id = choice?.dataset.pick;
+			if (choice && !choice.disabled && isPickable(id)) {
+				picks[pickStep] = id;
+				savePicks(picks);
+				render();
+			} else if (target.closest("[data-action=go]")) {
+				if (mode === "pass" && pickStep === 0) {
+					pickStep = 1;
+					if (picks[1] === picks[0]) {
+						picks[1] = PICKABLE.find((p) => p !== picks[0]) ?? picks[1];
+					}
+					render();
+				} else {
+					pickStep = null;
+					startGame();
+				}
+			}
+			return;
+		}
 		if (target.closest("[data-action=reveal]")) {
 			covered = false;
 			render();
