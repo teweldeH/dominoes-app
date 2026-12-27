@@ -1,0 +1,82 @@
+# Conflict check: when main moves, finds agent PRs that now conflict with it
+# and queues a rebuild: the implementer builds the issue again from main and
+# force-pushes over the same PR (implementer.yml, `rebuild: true`).
+#
+# This run only labels. A PR it may rebuild gets `needs-rebuild` and the run
+# dispatches the sweep, which starts the rebuild once the implementer slot is
+# idle, so a rebuild never cancels a pending run in that slot. A PR a rebuild
+# would harm (human commits, or the cap reached) goes to a human.
+#
+# A PR that is behind main but merges cleanly is left to the ruleset, which
+# requires branches to be up to date before merging.
+#
+# No agent and no repository code beyond the factory's own scripts: gh calls
+# with GITHUB_TOKEN only. Its labels start no runs; its dispatch does.
+name: Conflict check
+
+on:
+  push:
+    branches: [main]
+  # The fallback, if mergeability wasn't ready on a push.
+  schedule:
+    - cron: "37 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: conflict-check
+  cancel-in-progress: false
+
+env:
+  REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Label agent PRs that conflict with main
+        run: |
+          queued=0
+          prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | startswith("agent/issue-"))) | .number')
+          for pr in $prs; do
+            # GitHub computes mergeability on request, after main moves: ask
+            # a few times. A PR still unknown is picked up by the next push or
+            # the clock.
+            for _ in $(seq 6); do
+              .github/scripts/fetch-pr-state.sh "$REPO" "$pr" > "$RUNNER_TEMP/pr.json"
+              decision=$(.github/scripts/check-rebuild.sh < "$RUNNER_TEMP/pr.json")
+              [ "${decision%% *}" = wait ] || break
+              sleep 10
+            done
+            reason=${decision#* }
+            echo "#$pr: $decision"
+            case "${decision%% *}" in
+              rebuild)
+                gh pr edit "$pr" -R "$REPO" --add-label needs-rebuild
+                gh pr comment "$pr" -R "$REPO" --body "This PR conflicts with \`main\`. A rebuild is queued: the implementer will build #$reason again from \`main\` and force-push over this PR, which turns it back into a draft. Remove \`needs-rebuild\` to stop it."
+                queued=$((queued + 1))
+                ;;
+              human)
+                gh pr edit "$pr" -R "$REPO" --add-label ready-for-human
+                gh pr comment "$pr" -R "$REPO" --body "This PR conflicts with \`main\`, and the factory won't rebuild it: $reason Rebase it, or close it and re-add \`ready-for-agent\` to its issue for a fresh build."
+                ;;
+            esac
+          done
+          if [ "$queued" -gt 0 ]; then
+            gh workflow run sweep.yml -R "$REPO" --ref main
+          fi

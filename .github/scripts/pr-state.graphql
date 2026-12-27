@@ -1,0 +1,118 @@
+query PrState($owner: String!, $name: String!, $number: Int!) {
+	repository(owner: $owner, name: $name) {
+		pullRequest(number: $number) {
+			number
+			state
+			isDraft
+			isCrossRepository
+			headRefName
+			headRefOid
+			mergeable
+			createdAt
+			labels(first: 50) {
+				nodes {
+					name
+				}
+			}
+			commits(last: 100) {
+				totalCount
+				nodes {
+					commit {
+						oid
+						committedDate
+						author {
+							email
+						}
+						committer {
+							email
+							name
+						}
+						parents {
+							totalCount
+						}
+					}
+				}
+			}
+			# totalCount ignores itemTypes and counts every item; filteredCount is the filtered one.
+			forcePushes: timelineItems(
+				first: 1
+				itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]
+			) {
+				filteredCount
+			}
+			timelineItems(
+				last: 100
+				itemTypes: [
+					ISSUE_COMMENT
+					PULL_REQUEST_REVIEW
+					LABELED_EVENT
+					UNLABELED_EVENT
+					READY_FOR_REVIEW_EVENT
+					CONVERT_TO_DRAFT_EVENT
+					REOPENED_EVENT
+				]
+			) {
+				nodes {
+					__typename
+					... on IssueComment {
+						createdAt
+						authorAssociation
+						author {
+							__typename
+							login
+						}
+					}
+					... on PullRequestReview {
+						createdAt
+						authorAssociation
+						author {
+							__typename
+							login
+						}
+					}
+					... on LabeledEvent {
+						createdAt
+						label {
+							name
+						}
+						actor {
+							__typename
+							login
+						}
+					}
+					... on UnlabeledEvent {
+						createdAt
+						label {
+							name
+						}
+						actor {
+							__typename
+							login
+						}
+					}
+					... on ReadyForReviewEvent {
+						createdAt
+						actor {
+							__typename
+							login
+						}
+					}
+					... on ConvertToDraftEvent {
+						createdAt
+						actor {
+							__typename
+							login
+						}
+					}
+					... on ReopenedEvent {
+						createdAt
+						actor {
+							__typename
+							login
+						}
+					}
+				}
+			}
+		}
+	}
+}

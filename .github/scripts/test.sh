@@ -235,13 +235,14 @@ commands_case "not JSON is an error" 2 'nope' "not a Claude Code transcript"
 
 # --- pick-stranded-issue.sh --------------------------------------------------
 
-# pick_case <name> <expected exit> <runs JSON> <issues JSON> <expected stdout>
+# pick_case <name> <expected exit> <runs JSON> <issues JSON> <expected stdout> [<rebuilds JSON>]
 pick_case() {
 	local name=$1 want_code=$2 want=$5
 	printf '%s' "$3" >"$work/runs.json"
 	printf '%s' "$4" >"$work/issues.json"
+	printf '%s' "${6:-[]}" >"$work/rebuilds.json"
 	local out code=0
-	out=$("$here/pick-stranded-issue.sh" "$work/runs.json" "$work/issues.json" 2>/dev/null) || code=$?
+	out=$("$here/pick-stranded-issue.sh" "$work/runs.json" "$work/issues.json" "$work/rebuilds.json" 2>/dev/null) || code=$?
 	if [ "$code" -eq "$want_code" ] && [ "$out" = "$want" ]; then
 		pass "pick: $name"
 	else
@@ -250,15 +251,112 @@ pick_case() {
 }
 
 done_runs='[{"status": "completed"}, {"status": "completed"}]'
-pick_case "idle slot picks the lowest issue" 0 "$done_runs" '[{"number": 31}, {"number": 9}, {"number": 12}]' "9"
-pick_case "no runs at all picks too" 0 '[]' '[{"number": 4}]' "4"
+rebuilds='[{"number": 40, "headRefName": "agent/issue-12", "isCrossRepository": false},
+	{"number": 35, "headRefName": "agent/issue-20", "isCrossRepository": false}]'
+pick_case "idle slot picks the lowest issue" 0 "$done_runs" '[{"number": 31}, {"number": 9}, {"number": 12}]' "build 9"
+pick_case "no runs at all picks too" 0 '[]' '[{"number": 4}]' "build 4"
 pick_case "nothing labelled picks nothing" 0 "$done_runs" '[]' ""
 pick_case "a run in progress holds the slot" 0 '[{"status": "in_progress"}, {"status": "completed"}]' '[{"number": 9}]' ""
 pick_case "a queued run holds the slot" 0 '[{"status": "queued"}]' '[{"number": 9}]' ""
 pick_case "a pending run holds the slot" 0 '[{"status": "pending"}]' '[{"number": 9}]' ""
+pick_case "a rebuild goes before a new issue" 0 "$done_runs" '[{"number": 9}]' "rebuild 20" "$rebuilds"
+pick_case "a rebuild waits for the slot too" 0 '[{"status": "in_progress"}]' '[]' "" "$rebuilds"
+pick_case "a fork's PR is never rebuilt" 0 "$done_runs" '[]' "" \
+	'[{"number": 3, "headRefName": "agent/issue-1", "isCrossRepository": true}]'
+pick_case "a PR off an agent branch is never rebuilt" 0 "$done_runs" '[{"number": 9}]' "build 9" \
+	'[{"number": 3, "headRefName": "feature/x", "isCrossRepository": false}]'
 pick_case "unreadable runs dispatch nothing" 2 'nope' '[{"number": 9}]' ""
 pick_case "runs that aren't a list dispatch nothing" 2 '{"status": "completed"}' '[{"number": 9}]' ""
 pick_case "unreadable issues dispatch nothing" 2 "$done_runs" '' ""
+pick_case "unreadable rebuilds dispatch nothing" 2 "$done_runs" '[{"number": 9}]' "" 'nope'
+
+# --- check-rebuild.sh and stale-pr.sh -----------------------------------------
+
+factory_email='41898282+github-actions[bot]@users.noreply.github.com'
+factory_commit=$(jq -n --arg e "$factory_email" '{commit: {oid: "aaaaaaa1111", committedDate: "2026-01-01T00:00:00Z",
+	author: {email: $e}, committer: {email: $e, name: "github-actions[bot]"}, parents: {totalCount: 1}}}')
+human_commit='{"commit": {"oid": "bbbbbbb2222", "committedDate": "2026-01-05T00:00:00Z",
+	"author": {"email": "dev@example.com"}, "committer": {"email": "dev@example.com", "name": "Dev"}, "parents": {"totalCount": 1}}}'
+update_branch='{"commit": {"oid": "ccccccc3333", "committedDate": "2026-01-06T00:00:00Z",
+	"author": {"email": "dev@example.com"}, "committer": {"email": "noreply@github.com", "name": "GitHub"}, "parents": {"totalCount": 2}}}'
+
+# pr [jq updates...]: an open, conflicting agent PR from 2026-01-01 with one
+# factory commit and an empty timeline, changed by each jq expression given.
+pr() {
+	local json
+	json=$(jq -n --argjson c "$factory_commit" '{number: 5, state: "OPEN", isDraft: true, isCrossRepository: false,
+		headRefName: "agent/issue-9", headRefOid: "aaaaaaa1111", mergeable: "CONFLICTING", createdAt: "2026-01-01T00:00:00Z",
+		labels: {nodes: []}, commits: {totalCount: 1, nodes: [$c]}, forcePushes: {filteredCount: 0}, timelineItems: {nodes: []}}')
+	local f
+	for f in "$@"; do json=$(jq --argjson h "$human_commit" --argjson u "$update_branch" "$f" <<<"$json"); done
+	printf '%s' "$json"
+}
+
+# decide_case <prefix> <command> <name> <expected exit> <JSON> <expected stdout prefix>
+decide_case() {
+	local prefix=$1 cmd=$2 name=$3 want_code=$4 json=$5 want=$6
+	local out code=0
+	out=$(eval "$cmd" <<<"$json" 2>/dev/null) || code=$?
+	if [ "$code" -eq "$want_code" ] && [[ "$out" == "$want"* ]]; then
+		pass "$prefix: $name"
+	else
+		fail "$prefix: $name (exit $code, output: $out)"
+	fi
+}
+rebuild_case() { decide_case rebuild '"$here/check-rebuild.sh"' "$@"; }
+
+rebuild_case "a conflicting factory PR is rebuilt" 0 "$(pr)" "rebuild 9"
+rebuild_case "an Update branch merge doesn't block it" 0 "$(pr '.commits.nodes += [$u] | .commits.totalCount = 2')" "rebuild 9"
+rebuild_case "a human commit blocks it" 0 "$(pr '.commits.nodes += [$h] | .commits.totalCount = 2')" \
+	"human A rebuild would throw away commits not written by the factory: bbbbbbb."
+rebuild_case "a human's own merge commit blocks it" 0 \
+	"$(pr '.commits.nodes += [$h | .commit.parents.totalCount = 2] | .commits.totalCount = 2')" "human"
+rebuild_case "one force-push reaches the cap" 0 "$(pr '.forcePushes.filteredCount = 1')" "human The PR has been force-pushed 1 time(s)"
+rebuild_case "unread commits fail closed" 0 "$(pr '.commits.totalCount = 101')" "human The PR has more commits"
+rebuild_case "a clean PR is left alone" 0 "$(pr '.mergeable = "MERGEABLE"')" "skip The PR merges cleanly."
+rebuild_case "unknown mergeability waits" 0 "$(pr '.mergeable = "UNKNOWN"')" "wait"
+rebuild_case "a closed PR is left alone" 0 "$(pr '.state = "CLOSED"')" "skip The PR is not open."
+rebuild_case "a fork's PR is left alone" 0 "$(pr '.isCrossRepository = true')" "skip The PR is from a fork."
+rebuild_case "a human branch is left alone" 0 "$(pr '.headRefName = "feature/x"')" "skip feature/x is not an agent branch."
+rebuild_case "a queued rebuild is not queued twice" 0 "$(pr '.labels.nodes = [{name: "needs-rebuild"}]')" "skip A rebuild is already queued."
+rebuild_case "a PR waiting for a human is left alone" 0 "$(pr '.labels.nodes = [{name: "ready-for-human"}]')" "skip The PR is waiting"
+rebuild_case "no force-push count is an error" 2 "$(pr 'del(.forcePushes)')" ""
+rebuild_case "not JSON is an error" 2 'nope' ""
+
+# stale_case <name> <expected exit> <now> <JSON> <expected stdout prefix>
+# Bash scoping lets decide_case's eval see this local $at.
+stale_case() {
+	local at=$3
+	decide_case stale '"$here/stale-pr.sh" "$at" 7' "$1" "$2" "$4" "$5"
+}
+now=2026-01-05T00:00:00Z
+stale_case "a new PR is left alone" 0 "$now" "$(pr)" "none A human was active"
+now=2026-01-08T00:00:00Z
+stale_case "7 days after opening it is labelled" 0 "$now" "$(pr)" "label No human activity for 7 day(s)."
+stale_case "a factory comment is not activity" 0 "$now" \
+	"$(pr '.timelineItems.nodes = [{__typename: "IssueComment", createdAt: "2026-01-07T00:00:00Z", authorAssociation: "CONTRIBUTOR", author: {__typename: "Bot", login: "github-actions"}}]')" "label"
+stale_case "a bot label is not activity" 0 "$now" \
+	"$(pr '.timelineItems.nodes = [{__typename: "LabeledEvent", createdAt: "2026-01-07T00:00:00Z", label: {name: "review-passed"}, actor: {__typename: "Bot", login: "github-actions"}}]')" "label"
+stale_case "an outsider's comment is not activity" 0 "$now" \
+	"$(pr '.timelineItems.nodes = [{__typename: "IssueComment", createdAt: "2026-01-07T00:00:00Z", authorAssociation: "NONE", author: {__typename: "User", login: "x"}}]')" "label"
+stale_case "a collaborator's review is activity" 0 "$now" \
+	"$(pr '.timelineItems.nodes = [{__typename: "PullRequestReview", createdAt: "2026-01-07T00:00:00Z", authorAssociation: "OWNER", author: {__typename: "User", login: "me"}}]')" "none"
+stale_case "a human commit is activity" 0 "$now" "$(pr '.commits.nodes += [$h]')" "none"
+stale_case "a human marking it ready is activity" 0 "$now" \
+	"$(pr '.timelineItems.nodes = [{__typename: "ReadyForReviewEvent", createdAt: "2026-01-07T00:00:00Z", actor: {__typename: "User", login: "me"}}]')" "none"
+staled='.labels.nodes = [{name: "stale"}] | .timelineItems.nodes = [{__typename: "LabeledEvent", createdAt: "2026-01-08T00:00:00Z", label: {name: "stale"}, actor: {__typename: "Bot", login: "github-actions"}}]'
+now=2026-01-10T00:00:00Z
+stale_case "a stale PR has time left" 0 "$now" "$(pr "$staled")" "none The PR is marked stale"
+now=2026-01-15T00:00:00Z
+stale_case "7 days after stale it is closed" 0 "$now" "$(pr "$staled")" "close"
+stale_case "activity after stale clears it" 0 "$now" \
+	"$(pr "$staled" '.timelineItems.nodes += [{__typename: "IssueComment", createdAt: "2026-01-09T00:00:00Z", authorAssociation: "COLLABORATOR", author: {__typename: "User", login: "me"}}]')" "clear"
+stale_case "a closed PR is left alone" 0 "$now" "$(pr '.state = "CLOSED"')" "none The PR is not open."
+stale_case "stale with no label event fails closed" 2 "$now" "$(pr '.labels.nodes = [{name: "stale"}]')" ""
+stale_case "not JSON is an error" 2 "$now" 'nope' ""
+stale_case "a bad time is an error" 2 "yesterday" "$(pr)" ""
+now=2026-01-01T00:10:00Z
+decide_case stale '"$here/stale-pr.sh" "$now" 0.005' "a fraction of a day works, for tests" 0 "$(pr)" "label"
 
 if [ "$failures" -gt 0 ]; then
 	echo "$failures failure(s)"
