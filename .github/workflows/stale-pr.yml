@@ -1,0 +1,76 @@
+# Stale PR task: agent PRs no human has touched for a while. After DAYS with no
+# human activity the PR gets `stale` and a comment; after DAYS more it closes,
+# and its issue gets `ready-for-human`. Any human activity clears `stale`.
+# stale-pr.sh says what counts as human activity.
+#
+# The branch is kept, so a human can reopen the PR; deleting it would need
+# contents: write. The implementer force-pushes over a leftover branch.
+#
+# No agent and no repository code beyond the factory's own scripts: gh calls
+# with GITHUB_TOKEN only, whose labels and close start no runs.
+name: Stale PR
+
+on:
+  schedule:
+    - cron: "47 6 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days without human activity before each step (a fraction, for tests)
+        required: false
+        default: "7"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: stale-pr
+  cancel-in-progress: false
+
+env:
+  REPO: ${{ github.repository }}
+  DAYS: ${{ inputs.days || '7' }}
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Label, clear or close inactive agent PRs
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          prs=$(gh pr list -R "$REPO" --state open --limit 100 --json number,headRefName,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository == false and (.headRefName | test("^agent/issue-[0-9]+$"))) | "\(.number) \(.headRefName | ltrimstr("agent/issue-"))"')
+          while read -r pr issue; do
+            [ -n "$pr" ] || continue
+            .github/scripts/fetch-pr-state.sh "$REPO" "$pr" > "$RUNNER_TEMP/pr.json"
+            decision=$(.github/scripts/stale-pr.sh "$now" "$DAYS" < "$RUNNER_TEMP/pr.json")
+            echo "#$pr: $decision"
+            case "${decision%% *}" in
+              label)
+                gh pr edit "$pr" -R "$REPO" --add-label stale
+                gh pr comment "$pr" -R "$REPO" --body "<!-- stale -->
+          No human has touched this PR for $DAYS day(s). It will close in $DAYS more unless someone comments, reviews, pushes, or changes a label. Its issue #$issue then goes to \`ready-for-human\`."
+                ;;
+              clear)
+                gh pr edit "$pr" -R "$REPO" --remove-label stale
+                ;;
+              close)
+                gh pr close "$pr" -R "$REPO" --comment "Closed: no human activity for $DAYS day(s) after it was marked stale. The branch is kept, so this PR can be reopened. #$issue is back with a human."
+                gh pr edit "$pr" -R "$REPO" --remove-label needs-rebuild
+                gh issue edit "$issue" -R "$REPO" --add-label ready-for-human
+                gh issue comment "$issue" -R "$REPO" --body "PR #$pr closed after no human activity. Reopen it to pick it up, or re-add \`ready-for-agent\` for a fresh build from \`main\`."
+                ;;
+            esac
+          done <<< "$prs"

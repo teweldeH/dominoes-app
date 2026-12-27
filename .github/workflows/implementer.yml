@@ -1,5 +1,11 @@
 # Implementer task: turns an issue labelled `ready-for-agent` into a draft PR.
 #
+# Rebuild mode (`rebuild: true`, dispatched by the sweep for a PR the conflict
+# check labelled `needs-rebuild`): builds the issue again from main and
+# force-pushes over its open PR, which goes back to draft. The claim is
+# removing `needs-rebuild`; check-rebuild.sh refuses if the PR has commits a
+# human wrote or was already rebuilt.
+#
 # Secrets and the agent's code never share a job. On a hosted runner, any code
 # in a job can read every secret the job references (from the runner's memory),
 # so steps are no boundary; jobs are.
@@ -8,6 +14,7 @@
 #   build    Claude edits code; the change as a patch   Claude token, read-only GITHUB_TOKEN
 #   verify   `bun run check` on the patch, from clean   read-only GITHUB_TOKEN
 #   publish  policy check, commit, push, open the PR    factory App key; runs no repo code
+#            (in rebuild mode: force-push over the PR)
 name: Implementer
 
 on:
@@ -21,6 +28,11 @@ on:
         description: Issue number to build (it must still have ready-for-agent)
         required: true
         type: number
+      rebuild:
+        description: Rebuild the issue's open PR (it must still have needs-rebuild)
+        required: false
+        default: false
+        type: boolean
 
 # Each job asks for what it needs; none can write repository contents.
 permissions: {}
@@ -37,6 +49,7 @@ env:
   REPO: ${{ github.repository }}
   ISSUE: ${{ github.event.issue.number || inputs.issue }}
   BRANCH: agent/issue-${{ github.event.issue.number || inputs.issue }}
+  REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild && 'true' || 'false' }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
@@ -47,20 +60,28 @@ jobs:
     permissions:
       contents: read
       issues: write
-      pull-requests: read
+      pull-requests: write
     outputs:
-      claimed: ${{ steps.claim.outputs.claimed }}
+      claimed: ${{ steps.claim.outputs.claimed || steps.claim-rebuild.outputs.claimed }}
       proceed: ${{ steps.context.outputs.proceed }}
-      title: ${{ steps.claim.outputs.title }}
+      title: ${{ steps.claim.outputs.title || steps.rebuild-check.outputs.title }}
+      pr: ${{ steps.claim-rebuild.outputs.pr }}
+      head: ${{ steps.rebuild-check.outputs.head }}
     env:
       # GITHUB_TOKEN for labels and comments: its events start no workflows,
       # so the run's own label swaps can't re-trigger it.
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
       # Dedupe 1: claim the issue by swapping its label. If the label is already
       # gone (another run claimed it, or a human removed it), do nothing.
       - name: Claim issue
         id: claim
+        if: env.REBUILD != 'true'
         run: |
           # A dispatch has no event payload, so read the issue here either way.
           gh issue view "$ISSUE" -R "$REPO" --json state,title,labels > "$RUNNER_TEMP/issue.json"
@@ -88,24 +109,77 @@ jobs:
             echo "proceed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.guard.outputs.proceed == 'true'
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
+      # Rebuild mode (the sweep, for a PR the conflict check labelled): claim
+      # the PR by removing `needs-rebuild`. If it is already gone (a human
+      # withdrew it, or another run claimed it), do nothing. The issue's labels
+      # are not touched: its PR is the work in flight.
+      - name: Claim rebuild
+        id: claim-rebuild
+        if: env.REBUILD == 'true'
+        run: |
+          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number,labels \
+            --jq '.[0] | select(. != null and any(.labels[]; .name == "needs-rebuild")) | .number')
+          if [ -z "$pr" ]; then
+            echo "No open PR from $BRANCH has needs-rebuild; nothing to do."
+            exit 0
+          fi
+          gh pr edit "$pr" -R "$REPO" --remove-label needs-rebuild
+          echo "claimed=true" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      # The PR may have changed since it was labelled: ask again.
+      - name: Check the rebuild is still safe
+        id: rebuild-check
+        if: steps.claim-rebuild.outputs.claimed == 'true'
+        env:
+          PR: ${{ steps.claim-rebuild.outputs.pr }}
+        run: |
+          for _ in $(seq 6); do
+            .github/scripts/fetch-pr-state.sh "$REPO" "$PR" > "$RUNNER_TEMP/pr.json"
+            decision=$(.github/scripts/check-rebuild.sh < "$RUNNER_TEMP/pr.json")
+            [ "${decision%% *}" = wait ] || break
+            sleep 10
+          done
+          reason=${decision#* }
+          gh issue view "$ISSUE" -R "$REPO" --json state,title > "$RUNNER_TEMP/issue.json"
+          if [ "${decision%% *}" = rebuild ] && ! jq -e '.state == "OPEN"' "$RUNNER_TEMP/issue.json" > /dev/null; then
+            decision=human
+            reason="Its issue #$ISSUE is closed."
+          fi
+          case "${decision%% *}" in
+            rebuild)
+              echo "title=$(jq -r .title "$RUNNER_TEMP/issue.json" | tr -d '\r\n')" >> "$GITHUB_OUTPUT"
+              echo "head=$(jq -r .headRefOid "$RUNNER_TEMP/pr.json")" >> "$GITHUB_OUTPUT"
+              echo "proceed=true" >> "$GITHUB_OUTPUT"
+              ;;
+            human)
+              gh pr edit "$PR" -R "$REPO" --add-label ready-for-human
+              gh pr comment "$PR" -R "$REPO" --body "Not rebuilding: $reason Rebase it, or close it and re-add \`ready-for-agent\` to #$ISSUE for a fresh build."
+              ;;
+            *)
+              gh pr comment "$PR" -R "$REPO" --body "Not rebuilding: $reason"
+              ;;
+          esac
 
       # The agent gets the issue as text a collaborator wrote or vetted, not
       # `gh issue view --comments`: anyone can comment on a public issue.
       - name: Fetch the issue's trusted text
         id: context
-        if: steps.guard.outputs.proceed == 'true'
+        if: steps.guard.outputs.proceed == 'true' || steps.rebuild-check.outputs.proceed == 'true'
+        env:
+          PR: ${{ steps.claim-rebuild.outputs.pr }}
         run: |
           mkdir -p "$RUNNER_TEMP/context"
           code=0
           .github/scripts/fetch-issue-context.sh "$REPO" "$ISSUE" > "$RUNNER_TEMP/context/issue.md" 2> "$RUNNER_TEMP/why" || code=$?
           if [ "$code" -eq 3 ]; then
-            gh issue comment "$ISSUE" -R "$REPO" --body "Not building: $(cat "$RUNNER_TEMP/why") Check the issue, then re-add \`ready-for-agent\`."
-            gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress --add-label ready-for-human
+            if [ "$REBUILD" = true ]; then
+              gh pr comment "$PR" -R "$REPO" --body "Not rebuilding: $(cat "$RUNNER_TEMP/why") Check #$ISSUE, then rebase this PR or re-add \`ready-for-agent\` to the issue."
+              gh pr edit "$PR" -R "$REPO" --add-label ready-for-human
+            else
+              gh issue comment "$ISSUE" -R "$REPO" --body "Not building: $(cat "$RUNNER_TEMP/why") Check the issue, then re-add \`ready-for-agent\`."
+              gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress --add-label ready-for-human
+            fi
             exit 0
           fi
           cat "$RUNNER_TEMP/why" >&2
@@ -241,6 +315,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ISSUE_TITLE: ${{ needs.claim.outputs.title }}
+      PR: ${{ needs.claim.outputs.pr }}
+      PR_HEAD: ${{ needs.claim.outputs.head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,7 +341,11 @@ jobs:
               echo
               echo "The patch is kept as the \`agent-patch\` artifact of $RUN_URL for a human to look at."
             } > "$RUNNER_TEMP/comment.md"
-            gh issue comment "$ISSUE" -R "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            if [ "$REBUILD" = true ]; then
+              gh pr comment "$PR" -R "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            else
+              gh issue comment "$ISSUE" -R "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            fi
             exit 1
           fi
 
@@ -282,6 +362,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Open draft PR
+        if: env.REBUILD != 'true'
         env:
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -299,8 +380,28 @@ jobs:
           gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress
           gh issue comment "$ISSUE" -R "$REPO" --body "Draft PR opened: $pr"
 
+      # Only over the head the claim checked: a push that landed since (a
+      # human's commit) makes the push fail, and hand-back gives the PR to a
+      # human, instead of losing that commit.
+      - name: Force-push the rebuild over the PR
+        if: env.REBUILD == 'true'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -c core.hooksPath=/dev/null commit -m "feat: $ISSUE_TITLE (#$ISSUE)" -m "Rebuilt on main ${GITHUB_SHA::7} after a conflict."
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          git push --force-with-lease="refs/heads/$BRANCH:$PR_HEAD" \
+            "https://x-access-token:${APP_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          # The human's review was of the old diff.
+          if [ "$(GH_TOKEN="$APP_TOKEN" gh pr view "$PR" -R "$REPO" --json isDraft --jq .isDraft)" = false ]; then
+            GH_TOKEN="$APP_TOKEN" gh pr ready "$PR" -R "$REPO" --undo
+          fi
+          GH_TOKEN="$APP_TOKEN" gh pr comment "$PR" -R "$REPO" --body "Rebuilt from \`main\` (${GITHUB_SHA::7}) by $RUN_URL, and back to draft. The diff before the rebuild was ${PR_HEAD::7}. The factory won't rebuild this PR again."
+
   # Human re-entry: any failure or cancel after the claim hands the issue
-  # back. Never retries.
+  # back (in rebuild mode, the PR). Never retries.
   hand-back:
     needs: [claim, build, verify, publish]
     if: >-
@@ -310,10 +411,17 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
+      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ needs.claim.outputs.pr }}
     steps:
       - name: Hand back to a human
         run: |
+          if [ "$REBUILD" = true ]; then
+            gh pr edit "$PR" -R "$REPO" --add-label ready-for-human
+            gh pr comment "$PR" -R "$REPO" --body "The rebuild did not finish. See $RUN_URL. Rebase it, or close it and re-add \`ready-for-agent\` to #$ISSUE."
+            exit 0
+          fi
           gh issue edit "$ISSUE" -R "$REPO" --remove-label agent-in-progress --add-label ready-for-human
           gh issue comment "$ISSUE" -R "$REPO" --body "The implementer run did not open a PR. See $RUN_URL. Re-add \`ready-for-agent\` to try again."

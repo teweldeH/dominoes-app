@@ -1,19 +1,22 @@
 # Sweep task: re-delivers `ready-for-agent` issues whose implementer run never
-# started. The implementer's concurrency group keeps one run in flight and one
+# started, and starts the rebuilds the conflict check queued (`needs-rebuild`
+# PRs), rebuilds first. The implementer's concurrency group keeps one run in flight and one
 # pending; GitHub cancels any extra pending run before it starts, and its issue
 # keeps `ready-for-agent` with nothing to build it.
 #
-# When the implementer slot is idle, the sweep dispatches the lowest-numbered
-# such issue, one per sweep. A label added with GITHUB_TOKEN starts no run, but
+# When the implementer slot is idle, the sweep dispatches one piece of work per
+# sweep: the lowest-numbered `needs-rebuild` PR, else the lowest-numbered issue. A label added with GITHUB_TOKEN starts no run, but
 # a workflow_dispatch sent with it does. The implementer's claim (the label
-# swap) is still the gate, so a dispatch for an issue already claimed exits.
+# swap, or removing `needs-rebuild`) is still the gate, so a dispatch for work
+# already claimed exits.
 #
 # No agent and no repository code beyond the factory's own script: gh calls
 # with GITHUB_TOKEN only.
 name: Sweep
 
 on:
-  # The chain: each finished Implementer run frees the slot.
+  # The chain: each finished Implementer run frees the slot. The conflict
+  # check also dispatches the sweep after queueing a rebuild.
   workflow_run:
     workflows: [Implementer]
     types: [completed]
@@ -39,6 +42,7 @@ jobs:
     permissions:
       contents: read
       issues: read
+      pull-requests: read
       actions: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,18 +52,22 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
-      - name: Dispatch the next stranded issue
+      - name: Dispatch the next rebuild or stranded issue
         run: |
           list_runs() {
             gh run list -R "$REPO" --workflow implementer.yml --limit 100 --json status > "$RUNNER_TEMP/runs.json"
           }
           list_runs
           gh issue list -R "$REPO" --label ready-for-agent --state open --limit 100 --json number > "$RUNNER_TEMP/issues.json"
-          issue=$(.github/scripts/pick-stranded-issue.sh "$RUNNER_TEMP/runs.json" "$RUNNER_TEMP/issues.json")
-          [ -n "$issue" ] || exit 0
+          gh pr list -R "$REPO" --label needs-rebuild --state open --limit 100 \
+            --json number,headRefName,isCrossRepository > "$RUNNER_TEMP/rebuilds.json"
+          pick=$(.github/scripts/pick-stranded-issue.sh "$RUNNER_TEMP/runs.json" "$RUNNER_TEMP/issues.json" "$RUNNER_TEMP/rebuilds.json")
+          [ -n "$pick" ] || exit 0
+          mode=${pick%% *}
+          issue=${pick#* }
 
-          echo "Dispatching the implementer for #$issue."
-          gh workflow run implementer.yml -R "$REPO" --ref main -f issue="$issue"
+          echo "Dispatching the implementer ($mode) for #$issue."
+          gh workflow run implementer.yml -R "$REPO" --ref main -f issue="$issue" -f rebuild="$([ "$mode" = rebuild ] && echo true || echo false)"
 
           # Wait until the dispatched run shows as unfinished, so the next
           # queued sweep sees the slot taken instead of dispatching again.
