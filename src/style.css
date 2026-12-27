@@ -1,36 +1,325 @@
 :root {
+	--gold: #ffb800;
+	--ivory: #fffaf0;
+	--ivory-edge: #d9ccb0;
+	--felt: #26405c;
 	font-family: system-ui, sans-serif;
-	line-height: 1.5;
+	color: var(--ivory);
+	background: var(--felt);
+}
+
+html,
+body,
+#app {
+	height: 100%;
+	margin: 0;
 }
 
 body {
-	margin: 0 auto;
-	max-width: 40rem;
-	padding: 2rem 1rem;
+	overflow: hidden;
+	-webkit-user-select: none;
+	user-select: none;
+	touch-action: manipulation;
 }
 
-.tile-grid {
+button {
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+.table {
+	position: relative;
+	box-sizing: border-box;
+	height: 100%;
+	display: grid;
+	grid-template-rows: auto 1fr auto;
+	padding: 12px 16px 16px;
+	gap: 12px;
+}
+
+/* The basket */
+.basket {
+	justify-self: center;
+	position: relative;
+	width: 84px;
+}
+
+.basket .icon,
+.basket svg {
+	display: block;
+	width: 100%;
+}
+
+.basket .count {
+	position: absolute;
+	left: 50%;
+	top: 55%;
+	transform: translate(-50%, -50%);
+	min-width: 1.6em;
+	padding: 0 0.3em;
+	border-radius: 1em;
+	background: var(--ivory);
+	color: #3b2a14;
+	font-weight: 700;
+	font-size: 1.1rem;
+	text-align: center;
+}
+
+/* The line of play */
+.line {
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	gap: 4px;
+	min-height: 0;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	flex: none;
+}
+
+/* Tiles */
+.tile {
+	box-sizing: border-box;
+	background: var(--ivory);
+	border: 1px solid var(--ivory-edge);
+	border-radius: 8px;
+	box-shadow: 0 2px 0 var(--ivory-edge);
+	padding: 0;
+	color: inherit;
+}
+
+.face {
+	display: flex;
+	width: 100%;
+	height: 100%;
+}
+
+.half {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: block;
+	aspect-ratio: 1;
+}
+
+.line-tile {
+	width: calc(var(--half) * 2);
+	height: var(--half);
+}
+
+.line-tile.double {
+	width: var(--half);
+	height: calc(var(--half) * 2);
+}
+
+.line-tile .face {
+	flex-direction: row;
+}
+
+.line-tile.double .face,
+.hand-tile .face {
+	flex-direction: column;
+}
+
+.line-tile .half,
+.hand-tile .half {
+	width: auto;
+}
+
+.line-tile .face::after,
+.hand-tile .face::after {
+	content: "";
+	position: absolute;
+	background: var(--ivory-edge);
+	pointer-events: none;
+}
+
+.line-tile,
+.hand-tile {
+	position: relative;
+}
+
+.line-tile .face::after {
+	left: 50%;
+	top: 15%;
+	bottom: 15%;
+	width: 1px;
+}
+
+.line-tile.double .face::after {
+	left: 15%;
+	right: 15%;
+	top: 50%;
+	bottom: auto;
+	width: auto;
+	height: 1px;
+}
+
+.hand-tile .face::after {
+	left: 15%;
+	right: 15%;
+	top: 50%;
+	height: 1px;
+}
+
+/* The seats */
+.seats {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 16px;
+}
+
+.seat {
+	display: flex;
+	align-items: flex-end;
+	gap: 12px;
+	min-width: 0;
+	padding: 10px;
+	border-radius: 20px;
+	border: 3px solid transparent;
+}
+
+.seat.lit {
+	border-color: rgb(255 255 255 / 0.85);
+	background: rgb(255 255 255 / 0.12);
+}
+
+.character {
+	flex: none;
+	width: 84px;
+	height: 84px;
+	border-radius: 50%;
+	background: #c97bd6;
+}
+
+.character.bot {
+	background: #7fb3a6;
+}
+
+.hand {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.5rem;
-	list-style: none;
-	margin: 0;
+	align-content: flex-end;
+	gap: 6px;
+	min-width: 0;
+}
+
+.hand-tile {
+	width: var(--w);
+	height: calc(var(--w) * 2);
+}
+
+button.hand-tile {
+	transition: none;
+}
+
+.hand-tile.playable {
+	box-shadow:
+		0 0 0 3px var(--gold),
+		0 0 14px 4px var(--gold);
+}
+
+.hand-tile.selected {
+	transform: translateY(-10px);
+}
+
+.hand-tile.back {
+	background: #5b6fb0;
+	border-color: #3f4f86;
+	box-shadow: 0 2px 0 #3f4f86;
+}
+
+.back-mark {
+	position: absolute;
+	inset: 28% 20%;
+	border-radius: 50%;
+	border: 3px solid rgb(255 255 255 / 0.5);
+}
+
+/* The open ends */
+.end {
+	flex: none;
+	width: var(--half);
+	height: var(--half);
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 3px solid transparent;
+	background: transparent;
 	padding: 0;
 }
 
-.tile {
-	display: flex;
-	border: 2px solid currentColor;
-	border-radius: 0.4rem;
-	padding: 0.4rem 0.7rem;
-	font-variant-numeric: tabular-nums;
+.end.open {
+	border-color: var(--gold);
+	background: rgb(255 184 0 / 0.2);
+	box-shadow: 0 0 14px 4px var(--gold);
 }
 
-.tile-face {
-	display: flex;
-	gap: 0.4rem;
+.end:disabled {
+	cursor: default;
 }
 
-.tile.double {
-	border: 3px double currentColor;
+/* The result card */
+.result {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 32px;
+	background: rgb(20 30 45 / 0.82);
+}
+
+.winners {
+	display: flex;
+	gap: 32px;
+}
+
+.winner {
+	position: relative;
+}
+
+.winner .character {
+	width: 140px;
+	height: 140px;
+}
+
+.winner .icon {
+	position: absolute;
+	left: 50%;
+	top: -26px;
+	width: 64px;
+	transform: translateX(-50%);
+}
+
+.winner svg {
+	display: block;
+	width: 100%;
+}
+
+.winner .icon path {
+	fill: #fffaf0;
+}
+
+.again {
+	width: 96px;
+	height: 96px;
+	border-radius: 50%;
+	border: 0;
+	background: var(--ivory);
+	color: #3b4a63;
+	padding: 20px;
+}
+
+.again svg {
+	display: block;
+	width: 100%;
 }

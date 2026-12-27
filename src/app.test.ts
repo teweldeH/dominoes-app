@@ -1,109 +1,375 @@
-import { describe, expect, it } from "vitest";
-import { generateTiles, renderApp } from "./app";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderApp } from "./app";
+import { BOT, CHILD, type Game } from "./rules";
+import { renderHalf, SYMBOLS } from "./tiles";
 
-describe("generateTiles", () => {
-	it("makes 28 unique tiles in order", () => {
-		const tiles = generateTiles();
-		expect(tiles).toHaveLength(28);
-		expect(new Set(tiles.map(([a, b]) => `${a}-${b}`)).size).toBe(28);
-		expect(tiles[0]).toEqual([0, 0]);
-		expect(tiles[1]).toEqual([0, 1]);
-		expect(tiles[6]).toEqual([0, 6]);
-		expect(tiles[7]).toEqual([1, 1]);
-		expect(tiles[27]).toEqual([6, 6]);
-		for (const [a, b] of tiles) expect(a).toBeLessThanOrEqual(b);
+function game(parts: Partial<Game>): Game {
+	return {
+		line: [],
+		hands: [[], []],
+		boneyard: [],
+		turn: CHILD,
+		outcome: null,
+		...parts,
+	};
+}
+
+let root: HTMLElement;
+let stop: (() => void) | undefined;
+
+function start(initial?: Game, rng: () => number = () => 0): void {
+	stop = renderApp(root, { initial, rng, botDelayMs: 100, childDelayMs: 50 });
+}
+
+function click(selector: string): void {
+	const node = root.querySelector<HTMLElement>(selector);
+	if (!node) throw new Error(`No ${selector}`);
+	node.click();
+}
+
+const lineTiles = () =>
+	[...root.querySelectorAll<HTMLElement>(".line-tile")].map(
+		(n) => n.dataset.tile,
+	);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	root = document.createElement("div");
+	document.body.append(root);
+});
+
+afterEach(() => {
+	stop?.();
+	root.remove();
+	vi.useRealTimers();
+});
+
+describe("the page", () => {
+	it("opens straight into a game, with none of the old page", () => {
+		start();
+		expect(root.querySelector("h1")).toBeNull();
+		expect(root.querySelector("footer")).toBeNull();
+		expect(root.querySelector("a")).toBeNull();
+		expect(root.querySelector(".tile-grid, .tile-count")).toBeNull();
+		expect(root.textContent).not.toMatch(/[A-Za-z]{3}/);
+	});
+
+	it("deals 7 tiles each and shows 14 left in the basket", () => {
+		start();
+		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(7);
+		expect(root.querySelectorAll(".seat.right .back")).toHaveLength(7);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("14");
+	});
+
+	it("seats the child on the left and Ezana on the right, lighting the turn", () => {
+		start();
+		const seats = root.querySelectorAll<HTMLElement>(".seat");
+		expect(seats[0]?.dataset.seat).toBe(String(CHILD));
+		expect(seats[1]?.dataset.seat).toBe(String(BOT));
+		expect(seats[0]?.classList.contains("lit")).toBe(true);
+		expect(seats[1]?.classList.contains("lit")).toBe(false);
+	});
+
+	it("glows every tile on the first move", () => {
+		start();
+		expect(root.querySelectorAll(".hand-tile.playable")).toHaveLength(7);
 	});
 });
 
-describe("renderApp", () => {
-	it("shows the app heading", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		expect(root.querySelector("h1")?.textContent).toBe("Dominoes");
+describe("tiles", () => {
+	it("draws n pips of one symbol and color per number", () => {
+		const colors = new Set<string>();
+		for (let n = 0; n <= 6; n++) {
+			const half = renderHalf(n);
+			expect(half.querySelectorAll(".pip")).toHaveLength(Math.max(n, 1));
+			colors.add(half.style.color);
+		}
+		expect(SYMBOLS).toHaveLength(7);
+		expect(colors.size).toBe(7);
 	});
 
-	it("shows a tile count matching the rendered tiles", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const rendered = root.querySelectorAll(".tile").length;
-		expect(rendered).toBe(28);
-		expect(root.querySelector(".tile-count")?.textContent).toBe(
-			`${rendered} tiles, ${generateTiles().filter(([a, b]) => a === b).length} doubles`,
-		);
-	});
-
-	it("links 'File an issue' in the intro to the new issue page", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const intro = root.querySelector("p");
-		const link = intro?.querySelector("a");
-		expect(link?.textContent).toBe("File an issue");
-		expect(link?.getAttribute("href")).toBe(
-			"https://github.com/teweldeH/dominoes-app/issues/new",
-		);
-		expect(intro?.textContent).toBe(
-			"Built by a software factory. File an issue to add a feature.",
+	it("keeps the empty sparkle outline-only", () => {
+		const half = renderHalf(0);
+		expect(half.innerHTML).toContain('fill="none"');
+		expect(half.querySelector("path")?.getAttribute("stroke")).toBe(
+			"currentColor",
 		);
 	});
 
-	it("ends with a footer linking to the source repository", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const footer = root.querySelector("footer");
-		expect(root.lastElementChild).toBe(footer);
-		const link = footer?.querySelector("a");
-		expect(link?.textContent).toBe("Source on GitHub");
-		expect(link?.getAttribute("href")).toBe(
-			"https://github.com/teweldeH/dominoes-app",
-		);
-	});
-
-	it("renders a grid of all 28 labelled tiles after the intro", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const tiles = root.querySelectorAll(".tile-grid .tile");
-		expect(tiles).toHaveLength(28);
-		const label = (i: number) =>
-			tiles[i]?.querySelector("[aria-label]")?.getAttribute("aria-label");
-		expect(label(0)).toBe("Domino 0-0");
-		expect(label(27)).toBe("Domino 6-6");
-		const t25 = root.querySelector('[aria-label="Domino 2-5"]');
-		expect(t25?.textContent).toBe("2|5");
-		expect(root.querySelectorAll("ul > li")).toHaveLength(28);
-		for (const li of root.querySelectorAll("ul > li"))
-			expect(li.hasAttribute("role")).toBe(false);
-		expect(t25?.getAttribute("role")).toBe("img");
-		expect(t25?.parentElement?.tagName).toBe("LI");
-		expect(root.querySelector("p")?.nextElementSibling?.className).toBe(
-			"tile-grid",
-		);
-	});
-
-	it("marks exactly the seven doubles with the double class", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const doubles = [...root.querySelectorAll(".tile.double")];
-		expect(doubles).toHaveLength(7);
-		const labels = doubles.map((el) =>
-			el.querySelector("[aria-label]")?.getAttribute("aria-label"),
-		);
-		expect(labels).toEqual(
-			[0, 1, 2, 3, 4, 5, 6].map((n) => `Domino ${n}-${n}`),
-		);
-		for (const li of root.querySelectorAll(".tile:not(.double)")) {
-			const [a, b] = (li.textContent ?? "").split("|");
-			expect(a).not.toBe(b);
+	it("never uses gold on a tile", () => {
+		for (const symbol of SYMBOLS) {
+			expect(symbol.color.toLowerCase()).not.toBe("#ffb800");
 		}
 	});
 
-	it("gives each tile a title with its pip total", () => {
-		const root = document.createElement("div");
-		renderApp(root);
-		const tile = root.querySelector('[aria-label="Domino 4-5"]')?.parentElement;
-		expect(tile?.getAttribute("title")).toBe("Total: 9");
-		const zero = root.querySelector('[aria-label="Domino 0-0"]')?.parentElement;
-		expect(zero?.getAttribute("title")).toBe("Total: 0");
-		for (const li of root.querySelectorAll(".tile"))
-			expect(li.getAttribute("title")).toMatch(/^Total: \d+$/);
+	it("lays doubles crosswise", () => {
+		start(
+			game({
+				line: [
+					[2, 2],
+					[2, 5],
+				],
+				hands: [[[1, 1]], [[3, 3]]],
+				turn: BOT,
+			}),
+		);
+		const [double, plain] = root.querySelectorAll(".line-tile");
+		expect(double?.classList.contains("double")).toBe(true);
+		expect(plain?.classList.contains("double")).toBe(false);
+	});
+});
+
+describe("the child's turn", () => {
+	it("plays the first tile to the centre when tapped", () => {
+		start(
+			game({
+				hands: [
+					[
+						[1, 2],
+						[3, 4],
+					],
+					[[0, 0]],
+				],
+				boneyard: [[5, 5]],
+			}),
+		);
+		click('[data-tile="1-2"]');
+		expect(lineTiles()).toEqual(["1-2"]);
+		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(1);
+	});
+
+	it("places a tile that fits one end by itself", () => {
+		start(
+			game({
+				line: [
+					[1, 2],
+					[2, 3],
+				],
+				hands: [[[3, 6]], [[0, 0]]],
+				boneyard: [[5, 5]],
+			}),
+		);
+		click('[data-tile="3-6"]');
+		expect(lineTiles()).toEqual(["1-2", "2-3", "3-6"]);
+	});
+
+	it("asks for an end when a tile fits both, then places it", () => {
+		start(
+			game({
+				line: [
+					[1, 2],
+					[2, 3],
+				],
+				hands: [
+					[
+						[1, 3],
+						[6, 6],
+					],
+					[[0, 0]],
+				],
+				boneyard: [[5, 5]],
+			}),
+		);
+		expect(root.querySelectorAll(".end.open")).toHaveLength(0);
+		click('[data-tile="1-3"]');
+		expect(lineTiles()).toEqual(["1-2", "2-3"]);
+		expect(root.querySelectorAll(".end.open")).toHaveLength(2);
+		click('.end[data-end="left"]');
+		expect(lineTiles()).toEqual(["3-1", "1-2", "2-3"]);
+	});
+
+	it("does nothing yet for a tile that fits nowhere", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [
+					[
+						[4, 4],
+						[2, 6],
+					],
+					[[0, 0]],
+				],
+				boneyard: [[5, 5]],
+			}),
+		);
+		expect(root.querySelectorAll(".hand-tile.playable")).toHaveLength(1);
+		click('[data-tile="4-4"]');
+		expect(lineTiles()).toEqual(["1-2"]);
+		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(2);
+		expect(root.querySelectorAll(".end.open")).toHaveLength(0);
+	});
+
+	it("draws automatically until a tile plays", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[4, 4]], [[0, 0]]],
+				boneyard: [
+					[5, 5],
+					[2, 6],
+					[0, 1],
+				],
+			}),
+		);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("3");
+		vi.advanceTimersByTime(50);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("2");
+		vi.advanceTimersByTime(50);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("1");
+		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(3);
+		// Now a tile plays: the child waits for a tap.
+		vi.advanceTimersByTime(5000);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("1");
+		expect(root.querySelector(".seat.left")?.classList.contains("lit")).toBe(
+			true,
+		);
+	});
+
+	it("passes automatically when the boneyard is empty", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [
+					[[4, 4]],
+					[
+						[2, 5],
+						[0, 0],
+					],
+				],
+			}),
+		);
+		vi.advanceTimersByTime(50);
+		expect(root.querySelector(".seat.right")?.classList.contains("lit")).toBe(
+			true,
+		);
+	});
+});
+
+describe("Ezana's turn", () => {
+	it("plays a playable tile after a pause", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [
+					[[1, 1]],
+					[
+						[2, 5],
+						[0, 0],
+					],
+				],
+				turn: BOT,
+				boneyard: [[6, 6]],
+			}),
+		);
+		expect(lineTiles()).toEqual(["1-2"]);
+		expect(root.querySelector(".seat.right")?.classList.contains("lit")).toBe(
+			true,
+		);
+		vi.advanceTimersByTime(100);
+		expect(lineTiles()).toEqual(["1-2", "2-5"]);
+		expect(root.querySelector(".seat.left")?.classList.contains("lit")).toBe(
+			true,
+		);
+	});
+
+	it("ignores taps on the child's tiles while she thinks", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [
+					[[1, 1]],
+					[
+						[2, 5],
+						[0, 0],
+					],
+				],
+				turn: BOT,
+			}),
+		);
+		expect(root.querySelectorAll(".hand-tile.playable")).toHaveLength(0);
+		click('[data-tile="1-1"]');
+		expect(lineTiles()).toEqual(["1-2"]);
+	});
+
+	it("draws when she cannot play", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[1, 1]], [[4, 4]]],
+				turn: BOT,
+				boneyard: [
+					[6, 6],
+					[2, 3],
+				],
+			}),
+		);
+		vi.advanceTimersByTime(100);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("1");
+		expect(root.querySelectorAll(".seat.right .back")).toHaveLength(2);
+	});
+});
+
+describe("the result card", () => {
+	it("shows the child winning, with a picture button to play again", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[2, 3]], [[0, 0]]],
+				boneyard: [[5, 5]],
+			}),
+		);
+		expect(root.querySelector(".result")).toBeNull();
+		click('[data-tile="2-3"]');
+		expect(root.querySelector(".result")).not.toBeNull();
+		const winners = root.querySelectorAll<HTMLElement>(".winner");
+		expect([...winners].map((w) => w.dataset.winner)).toEqual([String(CHILD)]);
+		expect(root.querySelector(".result")?.textContent?.trim()).toBe("");
+		expect(root.querySelectorAll(".seat.lit")).toHaveLength(0);
+	});
+
+	it("shows Ezana winning", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[1, 1]], [[2, 5]]],
+				turn: BOT,
+			}),
+		);
+		vi.advanceTimersByTime(100);
+		const winners = root.querySelectorAll<HTMLElement>(".winner");
+		expect([...winners].map((w) => w.dataset.winner)).toEqual([String(BOT)]);
+	});
+
+	it("shows both when a blocked game ties", () => {
+		start(
+			game({
+				line: [[2, 2]],
+				hands: [
+					[[3, 3]],
+					[
+						[4, 4],
+						[5, 5],
+					],
+				],
+				boneyard: [[1, 1]],
+			}),
+		);
+		vi.advanceTimersByTime(50);
+		expect(root.querySelectorAll(".winner")).toHaveLength(2);
+	});
+
+	it("starts a fresh game when play again is tapped", () => {
+		start(
+			game({
+				line: [[1, 2]],
+				hands: [[[2, 3]], [[0, 0]]],
+			}),
+		);
+		click('[data-tile="2-3"]');
+		click("[data-action=again]");
+		expect(root.querySelector(".result")).toBeNull();
+		expect(root.querySelectorAll("button.hand-tile")).toHaveLength(7);
+		expect(root.querySelector(".basket .count")?.textContent).toBe("14");
+		expect(lineTiles()).toEqual([]);
 	});
 });

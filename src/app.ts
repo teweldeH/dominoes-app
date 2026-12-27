@@ -1,60 +1,275 @@
-export type Tile = readonly [number, number];
+import { chooseEasyMove } from "./bot";
+import { layoutLine } from "./layout";
+import {
+	BOT,
+	CHILD,
+	draw,
+	type End,
+	endsFor,
+	type Game,
+	legalMoves,
+	newGame,
+	pass,
+	play,
+	type Rng,
+	type Seat,
+	type Tile,
+} from "./rules";
+import { renderTileFace } from "./tiles";
 
-export function generateTiles(max = 6): Tile[] {
-	const tiles: Tile[] = [];
-	for (let a = 0; a <= max; a++) {
-		for (let b = a; b <= max; b++) {
-			tiles.push([a, b]);
+export interface AppOptions {
+	rng?: Rng;
+	/** Pause before Ezana plays, draws or passes. */
+	botDelayMs?: number;
+	/** Pause before a child with no move draws or passes. */
+	childDelayMs?: number;
+	/** Start from this game instead of a fresh deal. */
+	initial?: Game;
+}
+
+const FALLBACK_WIDTH = 1200;
+const HAND_MAX = 58;
+const HAND_MIN = 30;
+const HAND_GAP = 6;
+const CHARACTER_SPACE = 120;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+	tag: K,
+	className?: string,
+): HTMLElementTagNameMap[K] {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	return node;
+}
+
+function icon(svg: string): HTMLSpanElement {
+	const span = el("span", "icon");
+	span.innerHTML = svg;
+	return span;
+}
+
+const BASKET_SVG =
+	'<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M8 18H56L50 44H14Z" fill="#c58a4a"/><path d="M12 28H52M13 36H51M24 18L22 44M32 18V44M40 18L42 44" stroke="#8d5d2b" stroke-width="2" fill="none"/><path d="M8 18C8 8 56 8 56 18" fill="none" stroke="#8d5d2b" stroke-width="3"/></svg>';
+const AGAIN_SVG =
+	'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M38 24A14 14 0 1 1 33.9 14.1" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M40 6V19H27Z" fill="currentColor"/></svg>';
+const CROWN_SVG =
+	'<svg viewBox="0 0 48 32" aria-hidden="true"><path d="M4 28L2 8L14 16L24 2L34 16L46 8L44 28Z" fill="#fffaf0"/></svg>';
+
+function character(seat: Seat): HTMLElement {
+	// A plain placeholder circle until the real characters arrive.
+	const node = el("div", `character ${seat === CHILD ? "child" : "bot"}`);
+	node.setAttribute("aria-hidden", "true");
+	return node;
+}
+
+function handTileWidth(count: number, available: number): number {
+	const fit = Math.floor(available / Math.max(count, 1)) - HAND_GAP;
+	return Math.max(HAND_MIN, Math.min(HAND_MAX, fit));
+}
+
+/** Show a game of Draw dominoes against Easy Ezana in `root`. Returns a stop function. */
+export function renderApp(
+	root: HTMLElement,
+	options: AppOptions = {},
+): () => void {
+	const rng = options.rng ?? Math.random;
+	const botDelay = options.botDelayMs ?? 900;
+	const childDelay = options.childDelayMs ?? 500;
+	let game: Game = options.initial ?? newGame(rng);
+	let selected: number | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function childEnds(handIndex: number): End[] {
+		const tile = game.hands[CHILD][handIndex];
+		return tile ? endsFor(game.line, tile) : [];
+	}
+
+	function childCanTap(): boolean {
+		return game.turn === CHILD && !game.outcome;
+	}
+
+	function commit(next: Game): void {
+		game = next;
+		selected = null;
+		render();
+		step();
+	}
+
+	/** Take the next automatic action, if the player on turn has one. */
+	function step(): void {
+		clearTimeout(timer);
+		if (game.outcome) return;
+		const seat = game.turn;
+		const moves = legalMoves(game);
+		if (moves.length > 0 && seat === CHILD) return; // the child's choice
+		timer = setTimeout(
+			() => {
+				if (moves.length > 0) {
+					const view = { line: game.line, hand: game.hands[BOT] };
+					const move = chooseEasyMove(view, rng);
+					if (move) return commit(play(game, move));
+				}
+				commit(game.boneyard.length > 0 ? draw(game) : pass(game));
+			},
+			seat === BOT ? botDelay : childDelay,
+		);
+	}
+
+	function renderHand(seat: Seat, width: number): HTMLElement {
+		const hand = el("div", "hand");
+		const hidden = seat === BOT;
+		const w = handTileWidth(game.hands[seat].length, width);
+		hand.style.setProperty("--w", `${w}px`);
+		game.hands[seat].forEach((tile, i) => {
+			if (hidden) {
+				const back = el("div", "tile hand-tile back");
+				back.append(el("span", "back-mark"));
+				hand.append(back);
+				return;
+			}
+			const button = el("button", "tile hand-tile");
+			button.type = "button";
+			button.dataset.handIndex = String(i);
+			button.dataset.tile = `${tile[0]}-${tile[1]}`;
+			button.setAttribute("aria-label", `${tile[0]}-${tile[1]}`);
+			const playable = childCanTap() && childEnds(i).length > 0;
+			if (playable) button.classList.add("playable");
+			if (selected === i) button.classList.add("selected");
+			button.append(renderTileFace(tile[0], tile[1]));
+			hand.append(button);
+		});
+		return hand;
+	}
+
+	function renderSeat(seat: Seat, width: number): HTMLElement {
+		const node = el("div", `seat ${seat === CHILD ? "left" : "right"}`);
+		node.dataset.seat = String(seat);
+		if (game.turn === seat && !game.outcome) node.classList.add("lit");
+		node.append(character(seat), renderHand(seat, width));
+		return node;
+	}
+
+	function renderLine(band: HTMLElement): void {
+		band.replaceChildren();
+		if (game.line.length === 0) return;
+		const open = selected === null ? [] : childEnds(selected);
+		const choosing = open.length > 1;
+		type Item = { length: number; node: HTMLElement };
+		const endButton = (end: End): Item => {
+			const button = el("button", "end");
+			button.type = "button";
+			button.dataset.end = end;
+			button.setAttribute("aria-label", end);
+			const lit = choosing && open.includes(end);
+			button.classList.toggle("open", lit);
+			button.disabled = !lit;
+			return { length: 1, node: button };
+		};
+		const tiles = game.line.map((tile: Tile): Item => {
+			const isDouble = tile[0] === tile[1];
+			const node = el(
+				"div",
+				isDouble ? "tile line-tile double" : "tile line-tile",
+			);
+			node.dataset.tile = `${tile[0]}-${tile[1]}`;
+			node.append(renderTileFace(tile[0], tile[1]));
+			return { length: isDouble ? 1 : 2, node };
+		});
+		const items = [endButton("left"), ...tiles, endButton("right")];
+		const width = (band.clientWidth || FALLBACK_WIDTH) - 32;
+		const layout = layoutLine(
+			items.map((item) => item.length),
+			width,
+		);
+		band.style.setProperty("--half", `${layout.half}px`);
+		for (const indexes of layout.rows) {
+			const row = el("div", "row");
+			row.append(...indexes.map((i) => (items[i] as Item).node));
+			band.append(row);
 		}
 	}
-	return tiles;
-}
 
-function renderTile([a, b]: Tile): HTMLElement {
-	const tile = document.createElement("li");
-	tile.className = a === b ? "tile double" : "tile";
-	tile.title = `Total: ${a + b}`;
-	const face = document.createElement("span");
-	face.className = "tile-face";
-	face.setAttribute("role", "img");
-	face.setAttribute("aria-label", `Domino ${a}-${b}`);
-	const left = document.createElement("span");
-	left.textContent = String(a);
-	const divider = document.createElement("span");
-	divider.className = "divider";
-	divider.textContent = "|";
-	const right = document.createElement("span");
-	right.textContent = String(b);
-	face.append(left, divider, right);
-	tile.append(face);
-	return tile;
-}
+	function renderResult(): HTMLElement | null {
+		const outcome = game.outcome;
+		if (!outcome) return null;
+		const card = el("div", "result");
+		card.setAttribute("role", "dialog");
+		const winners = el("div", "winners");
+		for (const seat of outcome.winners) {
+			const winner = el("div", "winner");
+			winner.dataset.winner = String(seat);
+			winner.append(character(seat), icon(CROWN_SVG));
+			winners.append(winner);
+		}
+		const again = el("button", "again");
+		again.type = "button";
+		again.dataset.action = "again";
+		again.setAttribute("aria-label", "Play again");
+		again.append(icon(AGAIN_SVG));
+		card.append(winners, again);
+		return card;
+	}
 
-export function renderApp(root: HTMLElement): void {
-	root.innerHTML = "";
-	const heading = document.createElement("h1");
-	heading.textContent = "Dominoes";
-	const intro = document.createElement("p");
-	const issueLink = document.createElement("a");
-	issueLink.href = "https://github.com/teweldeH/dominoes-app/issues/new";
-	issueLink.textContent = "File an issue";
-	intro.append(
-		"Built by a software factory. ",
-		issueLink,
-		" to add a feature.",
-	);
-	const grid = document.createElement("ul");
-	grid.className = "tile-grid";
-	const tiles = generateTiles();
-	grid.append(...tiles.map(renderTile));
-	const count = document.createElement("p");
-	count.className = "tile-count";
-	const doubles = tiles.filter(([a, b]) => a === b).length;
-	count.textContent = `${tiles.length} tiles, ${doubles} doubles`;
-	const footer = document.createElement("footer");
-	const link = document.createElement("a");
-	link.href = "https://github.com/teweldeH/dominoes-app";
-	link.textContent = "Source on GitHub";
-	footer.append(link);
-	root.append(heading, intro, grid, count, footer);
+	function render(): void {
+		const table = el("div", "table");
+		const basket = el("div", "basket");
+		basket.setAttribute("aria-label", String(game.boneyard.length));
+		const count = el("span", "count");
+		count.textContent = String(game.boneyard.length);
+		basket.append(icon(BASKET_SVG), count);
+		const band = el("div", "line");
+		const seats = el("div", "seats");
+		const seatWidth =
+			(root.clientWidth || FALLBACK_WIDTH) / 2 - CHARACTER_SPACE;
+		seats.append(renderSeat(CHILD, seatWidth), renderSeat(BOT, seatWidth));
+		table.append(basket, band, seats);
+		const result = renderResult();
+		if (result) table.append(result);
+		root.replaceChildren(table);
+		renderLine(band);
+	}
+
+	function onClick(event: Event): void {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const again = target.closest<HTMLElement>("[data-action=again]");
+		if (again) {
+			commit(newGame(rng));
+			return;
+		}
+		if (!childCanTap()) return;
+		const handButton = target.closest<HTMLElement>("[data-hand-index]");
+		if (handButton) {
+			const handIndex = Number(handButton.dataset.handIndex);
+			const ends = childEnds(handIndex);
+			if (ends.length === 0) return; // fits nowhere: nothing yet
+			const [only, ...more] = ends;
+			if (only && more.length === 0) {
+				commit(play(game, { handIndex, end: only }));
+				return;
+			}
+			selected = selected === handIndex ? null : handIndex;
+			render();
+			return;
+		}
+		const endButton = target.closest<HTMLElement>("[data-end]");
+		if (endButton && selected !== null) {
+			const end = endButton.dataset.end as End;
+			if (childEnds(selected).includes(end)) {
+				commit(play(game, { handIndex: selected, end }));
+			}
+		}
+	}
+
+	const onResize = () => render();
+	root.addEventListener("click", onClick);
+	window.addEventListener("resize", onResize);
+	render();
+	step();
+
+	return () => {
+		clearTimeout(timer);
+		root.removeEventListener("click", onClick);
+		window.removeEventListener("resize", onResize);
+	};
 }
