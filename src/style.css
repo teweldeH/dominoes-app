@@ -830,6 +830,35 @@ button.hand-tile {
 	color: #fff;
 }
 
+.panel-fresh {
+	min-height: 56px;
+	margin-top: 10px;
+	border: 3px solid var(--felt);
+	border-radius: 14px;
+	background: #fff;
+	color: var(--felt);
+}
+
+.quiz-question {
+	font-size: 48px;
+	text-align: center;
+}
+
+.quiz-answers {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 14px;
+}
+
+.quiz-answer {
+	min-height: 80px;
+	border: 3px solid var(--felt);
+	border-radius: 14px;
+	background: #fff;
+	color: var(--felt);
+	font-size: 36px;
+}
+
 .panel-close {
 	min-height: 72px;
 	margin-top: 10px;

@@ -164,6 +164,16 @@ export function plant(id: string): void {
 
 const SEEDS_KEY = "dominoes.seeds";
 
+/** Start a new meadow: clear what has grown and any pending seed pick, nothing else. */
+export function clearMeadow(): void {
+	try {
+		localStorage.removeItem(MEADOW_KEY);
+		localStorage.removeItem(SEEDS_KEY);
+	} catch {
+		// Storage may be blocked; the meadow just stays as it was.
+	}
+}
+
 /**
  * The seats that pick a seed, in order. Against Ezana only the child (seat 0)
  * picks. In pass-and-play the child who didn't win picks first; if both won,
