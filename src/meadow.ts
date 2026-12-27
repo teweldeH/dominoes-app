@@ -5,6 +5,8 @@
  * No gold anywhere: gold means "playable" only.
  */
 
+import { CHARACTER_IDS, type CharacterId, drawCharacter } from "./characters";
+
 export interface Thing {
 	id: string;
 	/** Markup in a 64 x 96 box. */
@@ -97,6 +99,22 @@ function ladybird(
 	};
 }
 
+/** A small pond: sky-blue water with reeds, a lily pad and a lily. */
+function pond(): Thing {
+	return {
+		id: "pond",
+		svg: '<svg viewBox="0 0 64 96" aria-hidden="true"><ellipse cx="32" cy="80" rx="30" ry="13" fill="#6cc27a" stroke="#4cbf5f" stroke-width="1.5"/><ellipse cx="32" cy="80" rx="25" ry="9.5" fill="#7cc8f2" stroke="#3b9ad6" stroke-width="1.5"/><path d="M18 80Q26 77 34 80M30 84Q38 82 44 84" fill="none" stroke="#dff1ff" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="42" cy="78" rx="6" ry="3" fill="#4cbf5f" stroke="#2b7a37" stroke-width="1"/><circle cx="42" cy="76.5" r="2" fill="#fdf3fb" stroke="#ff9fc0" stroke-width="1"/><ellipse cx="22" cy="83" rx="4.5" ry="2.2" fill="#3fa34d" stroke="#2b7a37" stroke-width="1"/><path d="M8 78C7 66 8 58 7 50M13 80C14 68 12 62 14 54" fill="none" stroke="#2f8f46" stroke-width="3" stroke-linecap="round"/><ellipse cx="7" cy="48" rx="2.5" ry="6" fill="#8a5a3a"/><ellipse cx="14" cy="52" rx="2.5" ry="6" fill="#8a5a3a"/></svg>',
+	};
+}
+
+/** A character's cameo: their table art, small, on a tuft of grass. */
+function cameo(id: CharacterId): Thing {
+	return {
+		id: `cameo-${id}`,
+		svg: `<svg viewBox="0 0 64 96" aria-hidden="true"><path d="M4 94C8 84 10 80 12 76C16 84 18 90 20 94ZM16 94C20 82 26 76 32 72C38 82 42 88 48 94ZM44 94C48 86 52 82 58 78C58 86 56 90 56 94Z" fill="#4cbf5f"/><g transform="translate(0 28) scale(0.64)">${drawCharacter(id, "idle")}</g></svg>`,
+	};
+}
+
 /** Everything the meadow can grow, in the pip colors first. */
 export const THINGS: readonly Thing[] = [
 	flower("red", "#e0405a", "#b32a42"),
@@ -116,6 +134,8 @@ export const THINGS: readonly Thing[] = [
 	ladybird("red", "#e0405a", "#b32a42", 1),
 	ladybird("orange", "#f08a24", "#c06512", 0.8),
 	ladybird("blue", "#3b82d6", "#2561a8", 0.9),
+	pond(),
+	...CHARACTER_IDS.map(cameo),
 ];
 
 function isThingId(value: unknown): value is string {
