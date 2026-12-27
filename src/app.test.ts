@@ -28,7 +28,7 @@ describe("renderApp", () => {
 		const rendered = root.querySelectorAll(".tile").length;
 		expect(rendered).toBe(28);
 		expect(root.querySelector(".tile-count")?.textContent).toBe(
-			`${rendered} tiles`,
+			`${rendered} tiles, ${generateTiles().filter(([a, b]) => a === b).length} doubles`,
 		);
 	});
 
