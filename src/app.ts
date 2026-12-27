@@ -2,10 +2,14 @@ import { chooseEasyMove } from "./bot";
 import { type CharacterId, drawCharacter, type Mood } from "./characters";
 import { layoutLine } from "./layout";
 import {
+	cardGrow,
+	celebrate,
 	drawFrom,
 	drawTotalMs,
+	greatGame,
 	HINT_AFTER_MS,
 	hintPulse,
+	hop,
 	PLACE_MS,
 	placeFrom,
 	prefersReducedMotion,
@@ -150,6 +154,7 @@ export function renderApp(
 	// The characters picked for the left and right seat (right: pass-and-play).
 	const picks = loadPicks();
 	// While choosing characters: 0 for the left seat, 1 for the right.
+	let resultShown = false;
 	let pickStep: 0 | 1 | null = null;
 	let covered = cover && mode === "pass";
 	let selected: number | null = null;
@@ -533,6 +538,24 @@ export function renderApp(
 		root.replaceChildren(table);
 		renderLine(band);
 		armHint();
+		if (!game.outcome) resultShown = false;
+		else if (result && !resultShown) {
+			resultShown = true;
+			playResult(result);
+		}
+	}
+
+	/** The result's motion, once per game, when its card first appears. */
+	function playResult(card: HTMLElement): void {
+		const reduced = prefersReducedMotion();
+		cardGrow(card, reduced);
+		for (const node of card.querySelectorAll<HTMLElement>(".winner")) {
+			if (node.classList.contains("celebration")) celebrate(node, reduced);
+			else hop(node, reduced);
+		}
+		for (const node of card.querySelectorAll<HTMLElement>(".loser")) {
+			greatGame(node, reduced);
+		}
 	}
 
 	function onClick(event: Event): void {

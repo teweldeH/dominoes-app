@@ -159,8 +159,10 @@ describe("placing a tile", () => {
 		}));
 		start();
 		tap('[data-tile="2-3"]');
-		expect(calls).toHaveLength(1);
-		const [fade] = calls;
+		// The game ends here, so the results' own motion also runs: look at the tile's.
+		const tileCalls = calls.filter((c) => c.node.dataset?.tile !== undefined);
+		expect(tileCalls).toHaveLength(1);
+		const [fade] = tileCalls;
 		expect(fade?.node.dataset.tile).toBe("2-3");
 		expect(fade?.options.duration).toBe(REDUCED_FADE_MS);
 		expect(fade?.frames.some((f) => f.transform !== undefined)).toBe(false);
